@@ -958,13 +958,13 @@ end
 
             halo = Halo(snapshot, 1)
             read_particles!(halo, [:dm => [:pos]]; units, unitful, shift_to_center)
-            ρ = overdensity_threshold(snapshot, "200c"; units, unitful)
+            density = overdensity_threshold(snapshot, "200c"; units, unitful)
             len, mass = unitful ? (u"kpc", u"Msun") : (1, 1)
             center = shift_to_center ? zeros(3) * len : read_prop(halo, :pos; units, unitful)
             x = pos * len .+ center
             halo.dm = Particles(:dm, :pos => x[:, 1:2:end], :mass => m[1:2:end] * 1e6 * mass)
             halo.gas = Particles(:gas, :pos => x[:, 2:2:end], :mass => m[2:2:end] * 1e6 * mass)
-            expected = spherical_overdensity(pos * len, m * 1e6 * mass, ρ)
+            expected = spherical_overdensity(pos * len, m * 1e6 * mass, density)
             for res in (spherical_overdensity(halo, "200c"), spherical_overdensity(halo, "200c"; r0=center))
                 @test res.r ≈ expected.r
                 @test res.m ≈ expected.m
@@ -977,13 +977,63 @@ end
         end
         halo = Halo(snapshot, 1)
         halo.dm = Particles(:dm, :pos => pos, :mass => m)
-        @test_throws "units of the particles of the halo are not recorded" spherical_overdensity(halo, "200c")
+        @test_throws "units of the particles are not recorded" spherical_overdensity(halo, "200c")
+        # a density for a halo
+        CosmoReaderBase.record_units!(halo, :physical, false)
+        @test spherical_overdensity(halo, ρ; r0=zeros(3)) == so
         halo = Halo(snapshot, 1)
         CosmoReaderBase.record_units!(halo, :sim, false)
         @test_throws "have to be read with units=:physical or units=:comoving, but were read with units=:sim" spherical_overdensity(
             halo,
             "200c",
         )
+        # particle collections that are not halos
+        pc = ParticleCollection(
+            Particles(:dm, :pos => pos[:, 1:2:end], :mass => m[1:2:end]),
+            Particles(:gas, :pos => pos[:, 2:2:end], :mass => m[2:2:end]),
+        )
+        res = spherical_overdensity(pc, ρ; r0=zeros(3))
+        @test res.r ≈ so.r
+        @test res.m ≈ so.m
+        @test_throws UndefKeywordError spherical_overdensity(pc, ρ)
+        @testset "collection, periodic=$periodic, units=$units, unitful=$unitful" for periodic in
+                                                                                      (true, false),
+            units in (:physical, :comoving),
+            unitful in (false, true)
+
+            snap = get_snapshot(mocksim(; periodic), 2)
+            pc = read_particles(snap, [:dm => [:pos, :mass], :gas => [:pos, :mass]]; units, unitful)
+            density = overdensity_threshold(snap, "200c"; units, unitful)
+            L = boxlengths(snap; units, unitful)
+            # the sphere around the center with half the radius of the particles has the density of the definition
+            x = pos .* (L[1] / 1000)
+            A = density * 4π / 3 * (L[1] / 20)^2
+            w = fill(A * L[1] / 10 / n, n)
+            center = periodic ? 0.99 .* L : 0.5 .* L
+            y = periodic ? mod.(x .+ center, L) : x .+ center
+            pc.dm = Particles(:dm, :pos => y[:, 1:2:end], :mass => w[1:2:end])
+            pc.gas = Particles(:gas, :pos => y[:, 2:2:end], :mass => w[2:2:end])
+            expected = spherical_overdensity(x, w, density)
+            @test expected.r ≈ L[1] / 20 rtol = 1e-3
+            shifted = translate(pc, -center)
+            for res in (
+                spherical_overdensity(pc, "200c"; r0=center),
+                spherical_overdensity(pc, density; r0=center),
+                spherical_overdensity(shifted, "200c"; r0=zero(center)),
+            )
+                @test res.r ≈ expected.r
+                @test res.m ≈ expected.m
+            end
+            @test_throws UndefKeywordError spherical_overdensity(pc, "200c")
+            periodic && @test_throws "r0 must have 3 elements, got 2" spherical_overdensity(
+                pc,
+                "200c";
+                r0=center[1:2],
+            )
+        end
+        pc = SimulationParticleCollection(snapshot, Particles(:dm, :pos => pos, :mass => m))
+        @test_throws "units of the particles are not recorded" spherical_overdensity(pc, "200c"; r0=zeros(3))
+
         # a type without masses
         halo = Halo(snapshot, 1)
         halo.dm = Particles(:dm, :pos => pos, :mass => m)

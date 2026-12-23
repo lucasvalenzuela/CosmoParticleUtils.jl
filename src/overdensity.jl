@@ -138,17 +138,20 @@ overdensity_threshold(c::AbstractCosmology, z::Real, definition::AbstractString;
 
 """
     spherical_overdensity(halo::AbstractHalo, definition::AbstractString; r0=nothing, posprop=:pos, massprop=:mass)
+    spherical_overdensity(pc::AbstractSimulationParticleCollection, definition::AbstractString; r0, posprop=:pos, massprop=:mass)
+    spherical_overdensity(pc::AbstractParticleCollection, ρ::Number; r0, posprop=:pos, massprop=:mass)
     spherical_overdensity(p::AbstractParticles, ρ::Number; r0=nothing, posprop=:pos, massprop=:mass)
     spherical_overdensity(pos::AbstractMatrix{<:Number}, mass, ρ::Number; r0=nothing)
     spherical_overdensity(r²::AbstractVector{<:Number}, mass, ρ::Number)
 
 Returns the radius `r` and the mass `m` of the sphere with the mean density `ρ` as a `NamedTuple` `(; r, m)`.
 
-For a [halo](@extref CosmoReaderBase.AbstractHalo), `ρ` is the [`overdensity_threshold`](@ref) of the `definition`,
-e.g., `"200c"`, at its snapshot, and all particle types that the halo holds contribute to the mass.
-For other particles, `ρ` has to be in the units of the particles, e.g., in M⊙/kpc³ for positions in kpc and masses in
-M⊙. The masses are a vector, or a number for equal masses. If there are several such spheres, the largest one is
-returned.
+For a [halo](@extref CosmoReaderBase.AbstractHalo) or
+[other particles read from a snapshot](@extref CosmoReaderBase.AbstractSimulationParticleCollection), `ρ` can be given
+as the `definition` of an [`overdensity_threshold`](@ref), e.g., `"200c"`, at the snapshot. Otherwise, `ρ` has to be in
+the units of the particles, e.g., in M⊙/kpc³ for positions in kpc and masses in M⊙. All particle types that a halo or
+collection holds contribute to the mass. The masses are a vector, or a number for equal masses. If there are several
+such spheres, the largest one is returned.
 
 The particles have to
 - include all types of particles, since the density is that of the total matter,
@@ -156,13 +159,15 @@ The particles have to
   other matter lies within the radius too: with them alone, the `"vir"` masses of the most massive halos of TNG50-4 are
   6–7% too low at ``z = 0`` and 10–13% at ``z = 1``. Read all particles within a larger sphere with `readall=true` (see
   [`read_particles!`](@extref CosmoReaderBase.read_particles!)), and
-- not be split by the border of a periodic box. The particles read for a halo never are.
+- not be split by the border of a periodic box. This only matters for particles without a snapshot: those read for a
+  halo never are, and for others read from a snapshot, the distances are periodic if the box is. Their positions must
+  therefore not be rotated or scaled.
 
 # Keyword arguments
 - `r0::Union{AbstractVector{<:Number},Nothing}=nothing`: center of the sphere, in the coordinates of the particles.
   `nothing` means the [center of the halo](@extref CosmoReaderBase.get_center), whether its particles were read with
-  `shift_to_center=true` or not, and the origin for other particles. After rotating the positions of a halo, `r0` has
-  to be given.
+  `shift_to_center=true` or not, and the origin for `AbstractParticles` and positions. For collections that are not
+  halos, and after rotating the positions of a halo, `r0` has to be given.
 - `posprop::Symbol=:pos` and `massprop::Symbol=:mass`: the properties with the positions and masses
 
 # Examples
@@ -263,8 +268,7 @@ function spherical_overdensity(
     ρ::Number;
     r0::Union{AbstractVector{<:Number},Nothing}=nothing,
 )
-    size(pos, 1) == 3 ||
-        throw(DimensionMismatch("the positions must have three dimensions, got $(size(pos, 1))"))
+    _check_three_dimensions(pos)
     r² = isnothing(r0) ? colnorm2(pos) : colnorm2(pos, r0)
     return spherical_overdensity(r², mass, ρ)
 end
@@ -277,4 +281,30 @@ function spherical_overdensity(
     kwargs...,
 )
     return spherical_overdensity(_get_property(p, posprop), _get_property(p, massprop), ρ; kwargs...)
+end
+
+spherical_overdensity(
+    pc::AbstractParticleCollection,
+    ρ::Number;
+    r0::AbstractVector{<:Number},
+    posprop::Symbol=:pos,
+    massprop::Symbol=:mass,
+) = spherical_overdensity(pc.all, ρ; r0, posprop, massprop)
+
+_check_three_dimensions(pos) =
+    size(pos, 1) == 3 ||
+    throw(DimensionMismatch("the positions must have three dimensions, got $(size(pos, 1))"))
+
+# Squared distances of the particles to the closest periodic image of `r0` in a box with the given lengths.
+function _periodic_distances2(pos, r0, lengths)
+    _check_three_dimensions(pos)
+    length(r0) == 3 || throw(DimensionMismatch("r0 must have 3 elements, got $(length(r0))"))
+    x0, y0, z0 = r0
+    Lx, Ly, Lz = lengths
+    closest(Δ, L) = Δ - L * round(Δ / L)
+    return map(axes(pos, 2)) do i
+        abs2(closest(pos[1, i] - x0, Lx)) +
+        abs2(closest(pos[2, i] - y0, Ly)) +
+        abs2(closest(pos[3, i] - z0, Lz))
+    end
 end

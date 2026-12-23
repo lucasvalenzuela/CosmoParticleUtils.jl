@@ -2,15 +2,18 @@ module CosmoParticleUtilsCosmoReaderBaseExt
 
 using CosmoParticles: particle_number
 using CosmoParticleUtils
+using CosmoParticleUtils: _get_property, _periodic_distances2
 using CosmoReaderBase:
     AbstractHalo,
     AbstractSimulationParticleCollection,
     AbstractSnapshot,
+    boxlengths,
     get_center,
     get_simulation,
     get_snapshot,
     get_units,
     is_cosmological,
+    isperiodic,
     particle_types,
     redshift
 using Cosmology: cosmology
@@ -64,22 +67,50 @@ CosmoParticleUtils.overdensity_threshold(snapshot::AbstractSnapshot, definition:
     overdensity_threshold(_cosmology_and_redshift(snapshot)..., definition; kwargs...)
 
 function CosmoParticleUtils.spherical_overdensity(
-    halo::AbstractHalo,
+    pc::AbstractSimulationParticleCollection,
     definition::AbstractString;
+    kwargs...,
+)
+    recorded = _recorded_units(pc)
+    recorded.units in (:physical, :comoving) || throw(
+        ArgumentError(
+            "the particles have to be read with units=:physical or units=:comoving, but were read with units=:$(recorded.units)",
+        ),
+    )
+    ρ = overdensity_threshold(get_snapshot(pc), definition; recorded...)
+    return spherical_overdensity(pc, ρ; kwargs...)
+end
+
+# The positions of a halo are not split by the border of the box, unlike those of other collections.
+function CosmoParticleUtils.spherical_overdensity(
+    halo::AbstractHalo,
+    ρ::Number;
     r0::Union{AbstractVector{<:Number},Nothing}=nothing,
     posprop::Symbol=:pos,
     massprop::Symbol=:mass,
 )
-    recorded = get_units(halo)
-    isnothing(recorded) && throw(ArgumentError("the units of the particles of the halo are not recorded"))
-    recorded.units in (:physical, :comoving) || throw(
-        ArgumentError(
-            "the particles of the halo have to be read with units=:physical or units=:comoving, but were read with units=:$(recorded.units)",
-        ),
-    )
-    ρ = overdensity_threshold(get_snapshot(halo), definition; recorded...)
     center = isnothing(r0) ? get_center(halo; posprop) : r0
     return spherical_overdensity(halo.all, ρ; r0=center, posprop, massprop)
+end
+
+function CosmoParticleUtils.spherical_overdensity(
+    pc::AbstractSimulationParticleCollection,
+    ρ::Number;
+    r0::AbstractVector{<:Number},
+    posprop::Symbol=:pos,
+    massprop::Symbol=:mass,
+)
+    snapshot = get_snapshot(pc)
+    isperiodic(get_simulation(snapshot)) || return spherical_overdensity(pc.all, ρ; r0, posprop, massprop)
+    lengths = boxlengths(snapshot; _recorded_units(pc)...)
+    r² = _periodic_distances2(_get_property(pc.all, posprop), r0, lengths)
+    return spherical_overdensity(r², _get_property(pc.all, massprop), ρ)
+end
+
+function _recorded_units(pc::AbstractSimulationParticleCollection)
+    recorded = get_units(pc)
+    isnothing(recorded) && throw(ArgumentError("the units of the particles are not recorded"))
+    return recorded
 end
 
 CosmoParticleUtils.virial_radius(m::Number, snapshot::AbstractSnapshot, definition::AbstractString) =
