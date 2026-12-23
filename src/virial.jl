@@ -14,10 +14,13 @@ end
 _with_unit_like(::Real, val, u) = val
 _with_unit_like(::Number, val, u) = val * u
 
-_virial_radius(m::Real, c, z, definition) = cbrt(3 * m / (4π * _overdensity_threshold(c, z, definition)))
-# sqrt(G m / r) with the mass m = 4π/3 ρ r³, which is also valid for a mass of 0
-_virial_velocity(m::Real, c, z, definition) =
-    sqrt(4π / 3 * _G * _overdensity_threshold(c, z, definition)) * _virial_radius(m, c, z, definition)
+# Radius of a sphere with the mass m and the mean density ρ, and the circular velocity at this radius, which is
+# sqrt(G m / r) with m = 4π/3 ρ r³ inserted, so that it is also valid for a mass of 0.
+_sphere_radius(m::Real, ρ) = cbrt(3 * m / (4π * ρ))
+_sphere_velocity(m::Real, ρ) = sqrt(4π / 3 * _G * ρ) * _sphere_radius(m, ρ)
+
+_virial_radius(m::Real, c, z, definition) = _sphere_radius(m, _overdensity_threshold(c, z, definition))
+_virial_velocity(m::Real, c, z, definition) = _sphere_velocity(m, _overdensity_threshold(c, z, definition))
 
 """
     virial_radius(m::Number, snapshot::AbstractSnapshot, definition::AbstractString)
