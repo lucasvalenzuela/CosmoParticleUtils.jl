@@ -4,9 +4,9 @@ const _G = ustrip(u"kpc*km^2/s^2/Msun", 1.0 * Unitful.G)
 # Proton mass divided by twice the Boltzmann constant in K / (km/s)²
 const _MP_OVER_2K = ustrip(u"K*s^2/km^2", Unitful.mp / (2 * Unitful.k))
 
-# The mass in M⊙. Masses that are NaN are valid, since they give results that are NaN.
+# The mass in M⊙. Masses of 0 and NaN are valid, since group catalogs contain them for halos without a mass.
 function _solar_masses(m::Number)
-    m <= zero(m) && throw(ArgumentError("the mass must be positive, got $m"))
+    m < zero(m) && throw(ArgumentError("the mass must not be negative, got $m"))
     return m isa Real ? m : ustrip(u"Msun", m)
 end
 
@@ -15,7 +15,9 @@ _with_unit_like(::Real, val, u) = val
 _with_unit_like(::Number, val, u) = val * u
 
 _virial_radius(m::Real, c, z, definition) = cbrt(3 * m / (4π * _overdensity_threshold(c, z, definition)))
-_virial_velocity(m::Real, c, z, definition) = sqrt(_G * m / _virial_radius(m, c, z, definition))
+# sqrt(G m / r) with the mass m = 4π/3 ρ r³, which is also valid for a mass of 0
+_virial_velocity(m::Real, c, z, definition) =
+    sqrt(4π / 3 * _G * _overdensity_threshold(c, z, definition)) * _virial_radius(m, c, z, definition)
 
 """
     virial_radius(m::Number, snapshot::AbstractSnapshot, definition::AbstractString)
@@ -24,7 +26,8 @@ _virial_velocity(m::Real, c, z, definition) = sqrt(_G * m / _virial_radius(m, c,
 Returns the physical radius in kpc of a halo with the mass `m` for a spherical overdensity `definition`, e.g., `"200c"`
 or `"vir"` (see [`overdensity_threshold`](@ref)).
 
-The mass is in M⊙, unless it has units, in which case the radius has units too. If it is `NaN`, so is the radius.
+The mass is in M⊙, unless it has units, in which case the radius has units too. For masses of 0 and `NaN`,
+which occur in group catalogs, the radius is 0 and `NaN`.
 
 # Examples
 ```jldoctest
@@ -47,7 +50,8 @@ virial_radius(m::Number, c::AbstractCosmology, z::Real, definition::AbstractStri
 Returns the circular velocity ``\\sqrt{Gm/r}`` in km/s at the [`virial_radius`](@ref) ``r`` of a halo with the mass `m`
 for a spherical overdensity `definition`, e.g., `"200c"` or `"vir"` (see [`overdensity_threshold`](@ref)).
 
-The mass is in M⊙, unless it has units, in which case the velocity has units too. If it is `NaN`, so is the velocity.
+The mass is in M⊙, unless it has units, in which case the velocity has units too. For masses of 0 and `NaN`,
+which occur in group catalogs, the velocity is 0 and `NaN`.
 
 # Examples
 ```jldoctest
@@ -69,8 +73,8 @@ Returns the virial temperature ``μ m_p v² / 2k`` in K of a halo with the mass 
 [`overdensity_threshold`](@ref)). This is the definition of
 [Barkana & Loeb (2001)](https://scixplorer.org/abs/2001PhR...349..125B/abstract).
 
-The mass is in M⊙, unless it has units, in which case the temperature has units too. If it is `NaN`, so is the
-temperature.
+The mass is in M⊙, unless it has units, in which case the temperature has units too. For masses of 0 and
+`NaN`, which occur in group catalogs, the temperature is 0 and `NaN`.
 
 # Keyword arguments
 - `mu::Real=0.59`: mean molecular weight ``μ`` of the gas in units of the proton mass; the default is that of fully

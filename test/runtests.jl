@@ -1002,8 +1002,10 @@ end
         c = cosmology(get_simulation(snapshot))
         for f in (virial_radius, virial_velocity, virial_temperature)
             @test f(m, snapshot, "vir") == f(m, c, 1, "vir")
-            @test_throws "mass must be positive" f(0, COSMO, 0, "vir")
-            @test_throws "mass must be positive" f(-1e12, COSMO, 0, "vir")
+            @test_throws "mass must not be negative" f(-1e12, COSMO, 0, "vir")
+            @test iszero(f(0, COSMO, 0, "vir"))
+            @test iszero(f(0.0u"Msun", COSMO, 0, "vir"))
+            @test unit(f(0.0u"Msun", COSMO, 0, "vir")) == unit(f(1e12u"Msun", COSMO, 0, "vir"))
             @test isnan(f(NaN, COSMO, 0, "vir"))
             @test isequal(
                 f.([1e12, NaN] * u"Msun", snapshot, "200c"),

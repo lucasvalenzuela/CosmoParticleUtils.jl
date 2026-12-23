@@ -58,7 +58,8 @@ sim = GadgetSimulation("path/to/simulation")
 snapshot = get_last_snapshot(sim)
 halo = Halo(snapshot, 0)
 
-# all matter around the center of the halo, beyond the radius that is searched for
+# all matter around the center of the halo, beyond the radius that is searched for; without
+# `readall=true`, matter that does not belong to the halo would be missing
 rvir = read_prop(halo, :rvir)
 typeprops = [
     :gas => [:pos, :mass],
@@ -66,7 +67,7 @@ typeprops = [
     :stars => [:pos, :mass, :a_form, :iM],
     :bh => [:pos, :mass],
 ]
-read_particles!(halo, typeprops, 3rvir; shift_to_center=true)
+read_particles!(halo, typeprops, CosmoSphere(3rvir); readall=true, shift_to_center=true)
 r, m = spherical_overdensity(halo, "200c")  # radius in kpc and mass in M⊙
 
 # centers and sizes of all particles, or of the particles of one type

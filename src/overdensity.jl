@@ -145,14 +145,17 @@ overdensity_threshold(c::AbstractCosmology, z::Real, definition::AbstractString;
 Returns the radius `r` and the mass `m` of the sphere with the mean density `ρ` as a `NamedTuple` `(; r, m)`.
 
 For a [halo](@extref CosmoReaderBase.AbstractHalo), `ρ` is the [`overdensity_threshold`](@ref) of the `definition`,
-e.g., `"200c"`, at its snapshot, and all particle types that the halo holds contribute to the mass. For other particles, `ρ` has to be in the units of the
-particles, e.g., in M⊙/kpc³ for positions in kpc and masses in M⊙. The masses are a vector, or a number for equal
-masses. If there are several such spheres, the largest one is returned.
+e.g., `"200c"`, at its snapshot, and all particle types that the halo holds contribute to the mass.
+For other particles, `ρ` has to be in the units of the particles, e.g., in M⊙/kpc³ for positions in kpc and masses in
+M⊙. The masses are a vector, or a number for equal masses. If there are several such spheres, the largest one is
+returned.
 
 The particles have to
 - include all types of particles, since the density is that of the total matter,
-- reach beyond the radius: particles of a friends-of-friends group or subhalo alone lack the other matter within the
-  radius, so read the particles within a larger sphere, and
+- include all matter within the radius and reach beyond it. The particles that belong to a halo are not enough, since
+  other matter lies within the radius too: with them alone, the `"vir"` masses of the most massive halos of TNG50-4 are
+  6–7% too low at ``z = 0`` and 10–13% at ``z = 1``. Read all particles within a larger sphere with `readall=true` (see
+  [`read_particles!`](@extref CosmoReaderBase.read_particles!)), and
 - not be split by the border of a periodic box. The particles read for a halo never are.
 
 # Keyword arguments
