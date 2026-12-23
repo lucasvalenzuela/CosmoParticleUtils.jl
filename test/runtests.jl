@@ -879,6 +879,35 @@ end
         p = Particles(:dm, :x => pos, :m => m)
         @test spherical_overdensity(p, ρ; posprop=:x, massprop=:m) == so
 
+        # the same sphere as from the cumulative mass of the sorted particles
+        function sorted_sphere(r², m, ρ)
+            perm = sortperm(r²)
+            enclosed = cumsum(m[perm])
+            k = findlast(i -> r²[perm[i]] > 0 && enclosed[i] ≥ 4π / 3 * ρ * r²[perm[i]]^1.5, eachindex(perm))
+            return isnothing(k) ? NaN : enclosed[k]
+        end
+        rng = Xoshiro(1)
+        for _ in 1:200
+            x = [0.0; 100 .* rand(rng, 50) .^ 3; 1e6]
+            w = rand(rng, 52)
+            density = 10.0^(3 * rand(rng) - 4)
+            expected = sorted_sphere(x, w, density)
+            if isnan(expected)
+                @test_throws "at all radii" spherical_overdensity(x, w, density)
+            else
+                @test spherical_overdensity(x, w, density).m ≈ expected
+            end
+        end
+        # a density close to the threshold over a large range of radii
+        x = (1000 .* cbrt.(rand(rng, 20_000))) .^ 2
+        x[1:200] .*= 1e-4
+        w = ones(20_000)
+        for factor in (1.0001, 1.005, 1.05)
+            density = factor * 20_000 / (4π / 3 * 1000.0^3)
+            @test spherical_overdensity(x, w, density).m == sorted_sphere(x, w, density)
+        end
+        @test_throws "masses must not be negative" spherical_overdensity([1.0, 4.0], [2.0, -1.0], 1.0)
+
         # the largest of several spheres
         shells = spherical_overdensity([1.0, 100.0, 1e6], [10.0, 5000.0, 1.0], 1.0)
         @test shells.m == 5010

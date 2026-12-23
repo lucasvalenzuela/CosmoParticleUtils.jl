@@ -193,23 +193,65 @@ function spherical_overdensity(r²::AbstractVector{<:Number}, mass::AbstractVect
     unit_m = oneunit(eltype(mass))
     sphere = Float64(4π / 3 * ρ * unit_r^3 / unit_m)
 
-    r2 = ustrip.(r²)
-    enclosed = 0.0
-    m = NaN
-    outermost_is_dense = false
-    for i in sortperm(r2)
-        enclosed += ustrip(mass[i])
-        x = Float64(r2[i])
-        outermost_is_dense = enclosed >= sphere * x * sqrt(x)
-        # particles exactly at the center are always dense, but do not define a sphere by themselves
-        outermost_is_dense && x > 0 && (m = enclosed)
-    end
-    _check_total_mass(enclosed)
-    outermost_is_dense && throw(
+    x = copyto!(Vector{Float64}(undef, length(r²)), ustrip.(r²))
+    w = copyto!(Vector{Float64}(undef, length(mass)), ustrip.(mass))
+    any(<(0), w) && throw(ArgumentError("the masses must not be negative"))
+    total = sum(w)
+    _check_total_mass(total)
+
+    n = _keep_within_density!(x, w, length(x), total, sphere)[1]
+    n == length(x) && throw(
         ArgumentError("the mean density within all particles is above $ρ; include particles at larger radii"),
     )
+    m = _mass_of_largest_sphere!(x, w, n, sphere)
     isnan(m) && throw(ArgumentError("the mean density around the center is below $ρ at all radii"))
     return (; r=cbrt(m / sphere) * unit_r, m=m * unit_m)
+end
+
+# Mass of the largest sphere with at least the mean density among the first n particles, which have the squared radii `x`
+# and the masses `w`, or NaN if there is none. `sphere` is the mass of a sphere of radius 1 with this density.
+#
+# No sphere can be larger than the one that all particles would fill at this density. Removing the particles outside of it
+# reduces the mass and thereby the radius of that sphere, until it contains all remaining particles. This needs few passes
+# through ever fewer particles, except if the mean density is close to the threshold over a large range of radii. The
+# remaining particles are then sorted.
+function _mass_of_largest_sphere!(x, w, n, sphere)
+    remaining_work = 8n
+    while n > 0
+        remaining_work < n && return _mass_of_largest_sphere_sorted(view(x, 1:n), view(w, 1:n), sphere)
+        remaining_work -= n
+        mass = sum(view(w, 1:n))
+        n_kept, x_max = _keep_within_density!(x, w, n, mass, sphere)
+        # particles exactly at the center are always dense, but do not define a sphere by themselves
+        n_kept == n && return x_max > 0 ? mass : NaN
+        n = n_kept
+    end
+    return NaN
+end
+
+# Moves the particles within the radius of a sphere with the given mass to the front, and returns their number and their
+# largest squared radius.
+function _keep_within_density!(x, w, n, mass, sphere)
+    x_sphere = cbrt(mass / sphere)^2
+    k = 0
+    x_max = 0.0
+    for i in 1:n
+        x[i] ≤ x_sphere || continue
+        k += 1
+        x[k], w[k] = x[i], w[i]
+        x_max = max(x_max, x[k])
+    end
+    return k, x_max
+end
+
+function _mass_of_largest_sphere_sorted(x, w, sphere)
+    enclosed = 0.0
+    m = NaN
+    for i in sortperm(x)
+        enclosed += w[i]
+        x[i] > 0 && x[i] ≤ cbrt(enclosed / sphere)^2 && (m = enclosed)
+    end
+    return m
 end
 
 spherical_overdensity(r²::AbstractVector{<:Number}, mass::Number, ρ::Number) =
