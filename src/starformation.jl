@@ -30,7 +30,7 @@ function star_formation_history(
     mass_init::AbstractVector{<:Number},
     edges::AbstractVector{<:Number},
 )
-    _check_same_axes("t", t, "mass_init", mass_init)
+    _check_same_particles("t", t, "mass_init", mass_init)
     _check_same_unitful("t", t, "mass_init", mass_init)
     _check_same_unitful("t", t, "edges", edges)
     length(edges) >= 2 || throw(ArgumentError("there must be at least two edges, got $(length(edges))"))

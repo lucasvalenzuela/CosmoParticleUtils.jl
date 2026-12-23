@@ -159,7 +159,7 @@ true
 ```
 """
 function spherical_overdensity(r²::AbstractVector{<:Number}, mass::AbstractVector{<:Number}, ρ::Number)
-    _check_same_axes("r²", r², "mass", mass)
+    _check_same_particles("r²", r², "mass", mass)
     _check_same_unitful("r²", r², "mass", mass)
     _check_same_unitful("mass", mass, "ρ", ρ)
     isempty(r²) && throw(ArgumentError("no particles given"))

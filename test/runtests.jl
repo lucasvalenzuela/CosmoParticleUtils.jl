@@ -711,7 +711,7 @@ end
         @test_throws "strictly increasing" star_formation_history(t, m, [0, NaN])
         @test_throws "at least two edges" star_formation_history(t, m, [0])
         @test_throws "must not contain NaN" star_formation_history([NaN], [1.0], [0, 1])
-        @test_throws "same indices" star_formation_history(t, m[1:2], [0, 1])
+        @test_throws "same particle indices" star_formation_history(t, m[1:2], [0, 1])
         @test_throws "either both or none of t and mass_init" star_formation_history(t * u"Gyr", m, [0, 1])
         @test_throws "either both or none of t and edges" star_formation_history(
             t * u"Gyr",
@@ -792,7 +792,7 @@ end
         @test_throws "no particles" spherical_overdensity(Float64[], Float64[], 1.0)
         @test_throws "must not contain NaN" spherical_overdensity([NaN], [1.0], 1.0)
         @test_throws "density must be positive" spherical_overdensity(pos, m, 0)
-        @test_throws "same indices" spherical_overdensity(pos, m[1:2], 1.0)
+        @test_throws "same particle indices" spherical_overdensity(pos, m[1:2], 1.0)
         @test_throws "either both or none of r² and mass" spherical_overdensity(pos * u"kpc", m, 1.0)
         @test_throws "either both or none of mass and ρ" spherical_overdensity(pos, m, 1.0u"Msun/kpc^3")
 

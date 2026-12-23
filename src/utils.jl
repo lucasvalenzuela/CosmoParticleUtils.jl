@@ -8,6 +8,26 @@ function _check_same_unitful(name1, x1, name2, x2)
     return nothing
 end
 
-_check_same_axes(name1, x1, name2, x2) =
-    axes(x1) == axes(x2) ||
-    throw(DimensionMismatch("$name1 and $name2 must have the same indices, got $(axes(x1)) and $(axes(x2))"))
+# Particles are the columns of matrices and the elements of vectors. A single value for all particles or `nothing` fits
+# any particles.
+_particle_axis(x::AbstractMatrix) = axes(x, 2)
+_particle_axis(x::AbstractVector) = axes(x, 1)
+
+function _check_same_particles(name1, x1, name2, x2)
+    _particle_axis(x1) == _particle_axis(x2) || throw(
+        DimensionMismatch(
+            "$name1 and $name2 must have the same particle indices, got $(_particle_axis(x1)) and $(_particle_axis(x2))",
+        ),
+    )
+    return nothing
+end
+_check_same_particles(_, _, _, ::Union{Number,Nothing}) = nothing
+
+_check_no_nan(r²) = any(isnan, r²) && throw(ArgumentError("the squared radii must not contain NaN"))
+
+_check_total_mass(total) =
+    total > zero(total) && isfinite(total) ||
+    throw(ArgumentError("the total mass must be positive and finite, got $total"))
+
+_throw_no_particles(::Nothing) = throw(ArgumentError("no particles given"))
+_throw_no_particles(rmax) = throw(ArgumentError("no particles within rmax = $rmax"))
