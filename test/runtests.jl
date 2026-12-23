@@ -1003,6 +1003,12 @@ end
         for f in (virial_radius, virial_velocity, virial_temperature)
             @test f(m, snapshot, "vir") == f(m, c, 1, "vir")
             @test_throws "mass must be positive" f(0, COSMO, 0, "vir")
+            @test_throws "mass must be positive" f(-1e12, COSMO, 0, "vir")
+            @test isnan(f(NaN, COSMO, 0, "vir"))
+            @test isequal(
+                f.([1e12, NaN] * u"Msun", snapshot, "200c"),
+                [f(1e12u"Msun", snapshot, "200c"), f(NaN * u"Msun", snapshot, "200c")],
+            )
         end
         @test_throws "molecular weight must be positive" virial_temperature(m, COSMO, 0, "vir"; μ=0)
     end

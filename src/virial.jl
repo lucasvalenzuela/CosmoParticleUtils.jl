@@ -4,9 +4,9 @@ const _G = ustrip(u"kpc*km^2/s^2/Msun", 1.0 * Unitful.G)
 # Proton mass divided by twice the Boltzmann constant in K / (km/s)²
 const _MP_OVER_2K = ustrip(u"K*s^2/km^2", Unitful.mp / (2 * Unitful.k))
 
-# The mass in M⊙
+# The mass in M⊙. Masses that are NaN are valid, since they give results that are NaN.
 function _solar_masses(m::Number)
-    m > zero(m) || throw(ArgumentError("the mass must be positive, got $m"))
+    m <= zero(m) && throw(ArgumentError("the mass must be positive, got $m"))
     return m isa Real ? m : ustrip(u"Msun", m)
 end
 
@@ -24,7 +24,7 @@ _virial_velocity(m::Real, c, z, definition) = sqrt(_G * m / _virial_radius(m, c,
 Returns the physical radius in kpc of a halo with the mass `m` for a spherical overdensity `definition`, e.g., `"200c"`
 or `"vir"` (see [`overdensity_threshold`](@ref)).
 
-The mass is in M⊙, unless it has units, in which case the radius has units too.
+The mass is in M⊙, unless it has units, in which case the radius has units too. If it is `NaN`, so is the radius.
 
 # Examples
 ```jldoctest
@@ -47,7 +47,7 @@ virial_radius(m::Number, c::AbstractCosmology, z::Real, definition::AbstractStri
 Returns the circular velocity ``\\sqrt{Gm/r}`` in km/s at the [`virial_radius`](@ref) ``r`` of a halo with the mass `m`
 for a spherical overdensity `definition`, e.g., `"200c"` or `"vir"` (see [`overdensity_threshold`](@ref)).
 
-The mass is in M⊙, unless it has units, in which case the velocity has units too.
+The mass is in M⊙, unless it has units, in which case the velocity has units too. If it is `NaN`, so is the velocity.
 
 # Examples
 ```jldoctest
@@ -69,7 +69,8 @@ Returns the virial temperature ``μ m_p v² / 2k`` in K of a halo with the mass 
 [`overdensity_threshold`](@ref)). This is the definition of
 [Barkana & Loeb (2001)](https://scixplorer.org/abs/2001PhR...349..125B/abstract).
 
-The mass is in M⊙, unless it has units, in which case the temperature has units too.
+The mass is in M⊙, unless it has units, in which case the temperature has units too. If it is `NaN`, so is the
+temperature.
 
 # Keyword arguments
 - `mu::Real=0.59`: mean molecular weight ``μ`` of the gas in units of the proton mass; the default is that of fully
