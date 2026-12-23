@@ -125,7 +125,7 @@ function (table::LookbackTable)(a::Real)
 end
 
 """
-    add_stellar_ages!(pc::AbstractSimulationParticleCollection; ptype=:stars, aprop=:a_form, ageprop=:age, future=:negative) -> pc
+    add_stellar_ages!(pc::AbstractSimulationParticleCollection; kwargs...) -> pc
 
 Adds the ages of the stars at the snapshot of the particles as the property `ageprop`, computed with
 [`stellar_ages`](@ref) from their formation scale factors `aprop`.

@@ -6,7 +6,8 @@ CurrentModule = CosmoParticleUtils
 
 [CosmoParticleUtils](https://github.com/lucasvalenzuela/CosmoParticleUtils.jl) provides typical
 functions needed for particles in cosmological simulations: half-mass radii, centers of mass and
-of velocity, smoothing lengths, stellar ages, star formation rates, spherical overdensities, and virial quantities. The functions work with position and velocity matrices, with
+of velocity, smoothing lengths, stellar ages, star formation rates, spherical overdensities, and
+virial quantities. The functions work with position and velocity matrices, with
 [Unitful](https://github.com/JuliaPhysics/Unitful.jl) quantities, and with the particles of
 [CosmoParticles](https://github.com/lucasvalenzuela/CosmoParticles.jl).
 
@@ -68,11 +69,15 @@ typeprops = [
 read_particles!(halo, typeprops, 3rvir; shift_to_center=true)
 r, m = spherical_overdensity(halo, "200c")  # radius in kpc and mass in M⊙
 
-add_stellar_ages!(halo)                                              # as halo.stars.age in Gyr
-sfr = star_formation_rate(halo.stars.age, halo.stars.iM, 0.1)        # over the last 100 Myr in M⊙/yr
-sfh = star_formation_history(halo.stars.age, halo.stars.iM, 0:0.5:13.5)  # in M⊙/yr in bins of 500 Myr
+# centers and sizes of all particles, or of the particles of one type
+com = center_of_mass_iterative(halo.all, r)
+rhalf = half_mass_radius(halo.stars; r0=com, rmax=0.1r)
 
-virial_temperature(m, snapshot, "200c")                              # in K
+add_stellar_ages!(halo)                                                # as halo.stars.age in Gyr
+sfr = star_formation_rate(halo.stars.age, halo.stars.iM, 0.1)          # over the last 100 Myr in M⊙/yr
+sfh = star_formation_history(halo.stars.age, halo.stars.iM, 0:0.5:14)  # in M⊙/yr in bins of 500 Myr
+
+virial_temperature(m, snapshot, "200c")                                # in K
 ```
 
 ## Publications
@@ -81,11 +86,42 @@ The definitions of the spherical overdensity and the virial quantities are descr
 - [Bryan & Norman (1998)](https://scixplorer.org/abs/1998ApJ...495...80B/abstract): virial overdensity (`"vir"`)
 - [Barkana & Loeb (2001)](https://scixplorer.org/abs/2001PhR...349..125B/abstract): virial temperature
 - [Springel et al. (2001)](https://scixplorer.org/abs/2001MNRAS.328..726S/abstract) and
-  [Dolag et al. (2009)](https://scixplorer.org/abs/2009MNRAS.399..497D/abstract): Subfind, whose top-hat masses and radii use the
-  same virial overdensity
+  [Dolag et al. (2009)](https://scixplorer.org/abs/2009MNRAS.399..497D/abstract): Subfind, whose top-hat
+  masses and radii use the same virial overdensity
 
 ## Reference
 
+### Centers and half-mass radii
+
 ```@autodocs
 Modules = [CosmoParticleUtils]
+Pages = ["center.jl", "velocity.jl", "halfmass.jl"]
+```
+
+### Smoothing lengths
+
+```@autodocs
+Modules = [CosmoParticleUtils]
+Pages = ["smoothing.jl"]
+```
+
+### Stellar ages and star formation
+
+```@autodocs
+Modules = [CosmoParticleUtils]
+Pages = ["ages.jl", "starformation.jl"]
+```
+
+### Densities and spherical overdensities
+
+```@autodocs
+Modules = [CosmoParticleUtils]
+Pages = ["overdensity.jl"]
+```
+
+### Virial quantities
+
+```@autodocs
+Modules = [CosmoParticleUtils]
+Pages = ["virial.jl"]
 ```

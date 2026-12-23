@@ -3,7 +3,7 @@
     smoothing_lengths(p::AbstractParticles, k::Integer; posprop=:pos, kwargs...)
 
 Returns the distance of each particle to its `k`th-nearest neighbor, not counting the particle
-itself.
+itself, where `k` is at least 1.
 
 The particles are given by their positions `pos`, a ``d × N`` matrix for any dimension ``d``, or
 as [`AbstractParticles`](@extref CosmoParticles.AbstractParticles) with the property `posprop`.

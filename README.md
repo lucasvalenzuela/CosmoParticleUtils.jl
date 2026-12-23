@@ -7,7 +7,8 @@
 [![Aqua](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 
 CosmoParticleUtils is a Julia package that provides typical functions needed for particles in
-cosmological simulations.
+cosmological simulations: half-mass radii, centers of mass and of velocity, smoothing lengths,
+stellar ages, star formation rates, spherical overdensities, and virial quantities.
 
 ## Installation
 
@@ -67,9 +68,13 @@ typeprops = [
 read_particles!(halo, typeprops, 3rvir; shift_to_center=true)
 r, m = spherical_overdensity(halo, "200c")  # radius in kpc and mass in M⊙
 
-add_stellar_ages!(halo)                                              # as halo.stars.age in Gyr
-sfr = star_formation_rate(halo.stars.age, halo.stars.iM, 0.1)        # over the last 100 Myr in M⊙/yr
-sfh = star_formation_history(halo.stars.age, halo.stars.iM, 0:0.5:13.5)  # in M⊙/yr in bins of 500 Myr
+# centers and sizes of all particles, or of the particles of one type
+com = center_of_mass_iterative(halo.all, r)
+rhalf = half_mass_radius(halo.stars; r0=com, rmax=0.1r)
 
-virial_temperature(m, snapshot, "200c")                              # in K
+add_stellar_ages!(halo)                                                # as halo.stars.age in Gyr
+sfr = star_formation_rate(halo.stars.age, halo.stars.iM, 0.1)          # over the last 100 Myr in M⊙/yr
+sfh = star_formation_history(halo.stars.age, halo.stars.iM, 0:0.5:14)  # in M⊙/yr in bins of 500 Myr
+
+virial_temperature(m, snapshot, "200c")                                # in K
 ```

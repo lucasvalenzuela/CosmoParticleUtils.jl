@@ -1,8 +1,8 @@
 """
-    star_formation_history(t::AbstractVector{<:Number}, mass_init::AbstractVector{<:Number}, edges::AbstractVector{<:Number})
+    star_formation_history(t::AbstractVector, mass_init::AbstractVector, edges::AbstractVector)
 
-Returns the star formation rate in M⊙/yr in each of the bins between consecutive `edges`: the initial mass of the stars
-with `t` in the bin, divided by the width of the bin.
+Returns the star formation rate in M⊙/yr in each of the bins between consecutive `edges`: the initial mass of the
+stars with `t` in the bin, divided by the width of the bin.
 
 `t` are either the ages of the stars (see [`stellar_ages`](@ref)) or the times at which they formed, and `mass_init`
 their initial masses. Times are in Gyr and masses in M⊙, unless both have units. The `edges` have to be in strictly
@@ -62,8 +62,8 @@ _formation_rate(mass::Number, Δt::Number) = uconvert(u"Msun/yr", mass / Δt)
 Returns the star formation rate in M⊙/yr averaged over the last `Δt`: the initial mass of the stars with ages between
 0 and `Δt`, divided by `Δt`.
 
-Stars with negative ages, which form after the snapshot, are left out. The ages (see
-[`stellar_ages`](@ref)) and `Δt` are in Gyr and the initial masses `mass_init` in M⊙, unless all have units.
+Stars with negative ages, which form after the snapshot, are left out. The ages (see [`stellar_ages`](@ref)) and `Δt`
+are in Gyr and the initial masses `mass_init` in M⊙, unless all have units.
 
 # Examples
 ```jldoctest

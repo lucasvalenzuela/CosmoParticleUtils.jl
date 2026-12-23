@@ -74,8 +74,8 @@ mean_density(c::AbstractCosmology, z::Real; kwargs...) = _convert_density(_mean_
 
 Returns the mean density of a virialized halo in units of the critical density from the spherical collapse model, with
 the fit ``18π² + 82x - 39x²`` for ``x = Ω_m(z) - 1`` by
-[Bryan & Norman (1998)](https://scixplorer.org/abs/1998ApJ...495...80B/abstract). The fit is only valid for a flat universe
-with a cosmological constant. Subfind
+[Bryan & Norman (1998)](https://scixplorer.org/abs/1998ApJ...495...80B/abstract). The fit is only valid for a flat
+universe with a cosmological constant. Subfind
 ([Springel et al. 2001](https://scixplorer.org/abs/2001MNRAS.328..726S/abstract),
 [Dolag et al. 2009](https://scixplorer.org/abs/2009MNRAS.399..497D/abstract)) uses it for the top-hat masses and radii of
 halos.
@@ -100,8 +100,8 @@ virial_overdensity(c::AbstractCosmology, ::Real) = throw(
 )
 
 """
-    overdensity_threshold(snapshot::AbstractSnapshot, definition::AbstractString; units=:physical, unitful=false)
-    overdensity_threshold(c::Cosmology.AbstractCosmology, z::Real, definition::AbstractString; units=:physical, unitful=false)
+    overdensity_threshold(snapshot::AbstractSnapshot, definition::AbstractString; kwargs...)
+    overdensity_threshold(c::Cosmology.AbstractCosmology, z::Real, definition::AbstractString; kwargs...)
 
 Returns the mean density in M⊙/kpc³ within the radius of a halo for the spherical overdensity `definition`:
 - `"200c"`, `"500c"`, etc.: 200 or 500 times the [`critical_density`](@ref)
@@ -137,7 +137,8 @@ Returns the radius `r` and the mass `m` of the sphere with the mean density `ρ`
 
 For a halo, `ρ` is the [`overdensity_threshold`](@ref) of the `definition`, e.g., `"200c"`, at its snapshot, and all
 particle types that the halo holds contribute to the mass. For other particles, `ρ` has to be in the units of the
-particles, e.g., in M⊙/kpc³ for positions in kpc and masses in M⊙. If there are several such spheres, the largest one is returned.
+particles, e.g., in M⊙/kpc³ for positions in kpc and masses in M⊙. The masses are a vector, or a number for equal
+masses. If there are several such spheres, the largest one is returned.
 
 The particles have to
 - include all types of particles, since the density is that of the total matter,
