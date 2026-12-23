@@ -56,7 +56,7 @@ julia> center_of_velocity(pos, vel, [2.0, 1.0, 1.0, 1.0, 1.0]; rmax=2.0)
 function center_of_velocity(vel::AbstractMatrix{<:Number}, mass; p::Real=0.9)
     _check_same_particles("vel", vel, "mass", mass)
     size(vel, 2) > 0 || _throw_no_particles(nothing)
-    return _center_of_velocity(vel, mass, (:), p)
+    return _center_of_velocity(_dense(vel), mass, (:), p)
 end
 
 function center_of_velocity(
@@ -93,6 +93,10 @@ function center_of_velocity(
     return center_of_velocity(_get_property(particles, posprop), vel, mass; rmax, r0, p)
 end
 
+# The velocities are read several times, which is slow for lazy arrays like those of all particles of a collection.
+_dense(x::DenseMatrix) = x
+_dense(x::AbstractMatrix) = x[:, :]
+
 function _center_of_velocity(vel_mask, mass, mask, p)
     v² = colnorm2(vel_mask, dropdims(median(vel_mask; dims=2); dims=2))
     v²_max = quantile(v², p)
@@ -106,6 +110,7 @@ function _mean_velocity(vel_mask::AbstractMatrix, mass::AbstractVector, mask, ma
     _check_total_mass(sum(w))
     return vec(mean(@view(vel_mask[:, mask2]), w; dims=2))
 end
-function _mean_velocity(vel_mask::AbstractMatrix, _::Union{Number,Nothing,AbstractFillVector}, _, mask2)
+function _mean_velocity(vel_mask::AbstractMatrix, mass::Union{Number,Nothing,AbstractFillVector}, _, mask2)
+    _check_equal_mass(mass)
     @views vec(mean(vel_mask[:, mask2]; dims=2))
 end

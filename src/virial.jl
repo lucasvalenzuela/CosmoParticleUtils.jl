@@ -29,8 +29,8 @@ _virial_velocity(m::Real, c, z, definition) = _sphere_velocity(m, _overdensity_t
 Returns the physical radius in kpc of a halo with the mass `m` for a spherical overdensity `definition`, e.g., `"200c"`
 or `"vir"` (see [`overdensity_threshold`](@ref)).
 
-The mass is in M⊙, unless it has units, in which case the radius has units too. For masses of 0 and `NaN`,
-which occur in group catalogs, the radius is 0 and `NaN`.
+The mass is in M⊙, unless it has units, in which case the radius has units too. Group catalogs contain
+masses of 0 or `NaN` for some halos, for which the radius is 0 or `NaN`, respectively.
 
 # Examples
 ```jldoctest
@@ -53,8 +53,8 @@ virial_radius(m::Number, c::AbstractCosmology, z::Real, definition::AbstractStri
 Returns the circular velocity ``\\sqrt{Gm/r}`` in km/s at the [`virial_radius`](@ref) ``r`` of a halo with the mass `m`
 for a spherical overdensity `definition`, e.g., `"200c"` or `"vir"` (see [`overdensity_threshold`](@ref)).
 
-The mass is in M⊙, unless it has units, in which case the velocity has units too. For masses of 0 and `NaN`,
-which occur in group catalogs, the velocity is 0 and `NaN`.
+The mass is in M⊙, unless it has units, in which case the velocity has units too. Group catalogs contain
+masses of 0 or `NaN` for some halos, for which the velocity is 0 or `NaN`, respectively.
 
 # Examples
 ```jldoctest
@@ -76,8 +76,8 @@ Returns the virial temperature ``μ m_p v² / 2k`` in K of a halo with the mass 
 [`overdensity_threshold`](@ref)). This is the definition of
 [Barkana & Loeb (2001)](https://scixplorer.org/abs/2001PhR...349..125B/abstract).
 
-The mass is in M⊙, unless it has units, in which case the temperature has units too. For masses of 0 and
-`NaN`, which occur in group catalogs, the temperature is 0 and `NaN`.
+The mass is in M⊙, unless it has units, in which case the temperature has units too. Group catalogs
+contain masses of 0 or `NaN` for some halos, for which the temperature is 0 or `NaN`, respectively.
 
 # Keyword arguments
 - `mu::Real=0.59`: mean molecular weight ``μ`` of the gas in units of the proton mass; the default is that of fully

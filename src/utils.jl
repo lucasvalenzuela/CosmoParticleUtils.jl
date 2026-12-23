@@ -47,5 +47,10 @@ _check_total_mass(total) =
     total > zero(total) && isfinite(total) ||
     throw(ArgumentError("the total mass must be positive and finite, got $total"))
 
+# Equal masses are given by a single value, and `nothing` stands for any valid mass. Other masses are checked by their sum.
+_check_equal_mass(mass::Number) = _check_total_mass(mass)
+_check_equal_mass(mass::AbstractFillVector) = _check_total_mass(FillArrays.getindex_value(mass))
+_check_equal_mass(::Union{AbstractVector,Nothing}) = nothing
+
 _throw_no_particles(::Nothing) = throw(ArgumentError("no particles given"))
 _throw_no_particles(rmax) = throw(ArgumentError("no particles within rmax = $rmax"))

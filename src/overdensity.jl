@@ -138,6 +138,7 @@ overdensity_threshold(c::AbstractCosmology, z::Real, definition::AbstractString;
 
 """
     spherical_overdensity(halo::AbstractHalo, definition::AbstractString; r0=nothing, posprop=:pos, massprop=:mass)
+    spherical_overdensity(halo::AbstractHalo, ρ::Number; r0=nothing, posprop=:pos, massprop=:mass)
     spherical_overdensity(pc::AbstractSimulationParticleCollection, definition::AbstractString; r0, posprop=:pos, massprop=:mass)
     spherical_overdensity(pc::AbstractParticleCollection, ρ::Number; r0, posprop=:pos, massprop=:mass)
     spherical_overdensity(p::AbstractParticles, ρ::Number; r0=nothing, posprop=:pos, massprop=:mass)

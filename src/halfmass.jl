@@ -268,6 +268,7 @@ function half_mass_radius(
 
     n = length(r²)
     n > 0 || _throw_no_particles(rmax)
+    _check_equal_mass(mass)
 
     # median radius: the middle element for odd n, the mean of the two middle elements for even n
     k = (n + 1) ÷ 2

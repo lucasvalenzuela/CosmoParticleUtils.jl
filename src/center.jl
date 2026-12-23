@@ -139,6 +139,7 @@ function center_of_mass_iterative_info(
     ind = findall(≤(r²_max), r²)
     n = length(ind)
     n > 0 || throw(ArgumentError("no particles within r_start = $r_start of r0"))
+    _check_equal_mass(mass)
     sphere_pos = pos[:, ind]
     sphere_w = _sphere_weights(mass, ind)
     # weighted sum of the positions in the sphere, in at least Float64 precision
@@ -194,9 +195,9 @@ function center_of_mass_iterative_info(
     center_of_mass_iterative_info(_get_property(p, posprop), _get_property(p, massprop), r_start; kwargs...)
 end
 
-# weights of the particles in the sphere; equal masses are not needed for the mean position
-# The weights are changed in place, so they are copied to a `Vector` also for lazy arrays like the masses of all particles
-# of a collection.
+# Weights of the particles in the sphere, or `nothing` for equal masses, which do not affect the mean position. The weights
+# are changed in place, so they are copied to a `Vector`, also from lazy arrays like the masses of all particles of a
+# collection.
 function _sphere_weights(mass::AbstractVector, ind)
     w = CosmoParticles.ustrip_lazy(view(mass, ind))
     return copyto!(Vector{float(eltype(w))}(undef, length(w)), w)

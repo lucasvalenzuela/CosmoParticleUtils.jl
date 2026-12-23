@@ -851,6 +851,34 @@ end
         @test_throws "not cosmological" critical_density(get_last_snapshot(mocksim(; cosmological=false)))
     end
 
+    @testset "Equal masses" begin
+        pos = [1.0 0.0 -2.0 0.0; 0.0 3.0 0.0 -4.0]
+        for value in (0.0, -1.0, NaN, Inf, 0.0u"Msun"), mass in (value, Fill(value, 4))
+            msg = "total mass must be positive and finite"
+            @test_throws msg half_mass_radius(pos, mass)
+            @test_throws msg center_of_mass_iterative(pos, mass, 10.0)
+            @test_throws msg center_of_mass_iterative_info(pos, mass, 10.0)
+            @test_throws msg center_of_velocity(pos, mass)
+            @test_throws msg center_of_velocity(pos, pos, mass; rmax=10.0)
+        end
+        for mass in (2.0, 2.0u"Msun", Fill(2.0, 4), nothing)
+            @test half_mass_radius(pos, mass) == 2.5
+            @test center_of_velocity(pos, mass; p=1) == [-0.25, -0.25]
+        end
+        @test_throws "no particles" half_mass_radius(zeros(2, 0), Fill(0.0, 0))
+    end
+
+    @testset "Velocities of a collection" begin
+        rng = Xoshiro(2)
+        vel, mass = randn(rng, 3, 101), rand(rng, 101)
+        pc = ParticleCollection(
+            Particles(:dm, :vel => vel[:, 1:40], :mass => mass[1:40]),
+            Particles(:gas, :vel => vel[:, 41:101], :mass => mass[41:101]),
+        )
+        @test center_of_velocity(pc.all) == center_of_velocity(vel, mass)
+        @test center_of_velocity(view(vel, :, :), mass) == center_of_velocity(vel, mass)
+    end
+
     @testset "Spherical overdensity" begin
         # an isothermal sphere: the mass within r is proportional to r, so the mean density is m / (4π/3 n r²)
         n = 10_000

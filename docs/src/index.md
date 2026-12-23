@@ -70,15 +70,16 @@ typeprops = [
 read_particles!(halo, typeprops, CosmoSphere(3rvir); readall=true, shift_to_center=true)
 r, m = spherical_overdensity(halo, "200c")  # radius in kpc and mass in M⊙
 
-# centers and sizes of all particles, or of the particles of one type
-com = center_of_mass_iterative(halo.all, r)
-rhalf = half_mass_radius(halo.stars; r0=com, rmax=0.1r)
+com = center_of_mass_iterative(halo.all, r)    # of all particle types
+add_stellar_ages!(halo)                        # as halo.stars.age in Gyr
 
-add_stellar_ages!(halo)                             # as halo.stars.age in Gyr
-sfr = star_formation_rate(halo.stars, 0.1)          # over the last 100 Myr in M⊙/yr
-sfh = star_formation_history(halo.stars, 0:0.5:14)  # in M⊙/yr in bins of 500 Myr
+# the stars of the central galaxy, without those of other galaxies in the sphere
+stars = filter(halo.stars, CosmoSphere(com, 0.1r))
+rhalf = half_mass_radius(stars; r0=com)
+sfr = star_formation_rate(stars, 0.1)          # over the last 100 Myr in M⊙/yr
+sfh = star_formation_history(stars, 0:0.5:14)  # in M⊙/yr in bins of 500 Myr
 
-virial_temperature(m, snapshot, "200c")             # in K
+virial_temperature(m, snapshot, "200c")        # in K
 ```
 
 ## Publications
