@@ -5,12 +5,21 @@ using JET
 using Test
 
 using CosmoParticles
+using CosmoReaderBase
+using Cosmology
 using FillArrays
 using OffsetArrays
 using Random
 using StaticArrays
 using Statistics
 using Unitful
+using UnitfulAstro
+
+# mock simulation of the test suite of CosmoReaderBase
+include(joinpath(pkgdir(CosmoReaderBase), "test", "mocksims.jl"))
+using .MockSims: mocksim
+
+const COSMO = cosmology(; h=0.7, OmegaM=0.3)
 
 # interpolation at half the total mass between the middles of the particles' masses
 function reference_half_mass_radius(r², mass)
@@ -40,8 +49,13 @@ end
         Aqua.test_all(CosmoParticleUtils)
         @test check_no_stale_explicit_imports(CosmoParticleUtils) === nothing
         @test check_no_self_qualified_accesses(CosmoParticleUtils) === nothing
+        ext = Base.get_extension(CosmoParticleUtils, :CosmoParticleUtilsCosmoReaderBaseExt)
+        @test check_no_stale_explicit_imports(ext) === nothing
+        @test check_no_self_qualified_accesses(ext) === nothing
         if JET.JET_AVAILABLE
             JET.test_package(CosmoParticleUtils; target_modules=(CosmoParticleUtils,))
+            # the package analysis does not include the extensions
+            JET.test_package(ext; target_modules=(ext,))
 
             # no calls in the package are resolved at run time
             pos = rand(3, 100)
@@ -569,5 +583,280 @@ end
         @inferred smoothing_lengths(Float32.(pos), 2)
         @inferred smoothing_lengths(pos, 2; periodic=true, boxlengths)
         @inferred smoothing_lengths(pos, 2; periodic=true, boxcorners=([0.0, 0.0], [1.0, 1.0]))
+    end
+
+    @testset "Stellar ages" begin
+        # the direct integrals of Cosmology.jl
+        direct(c, a, z) = ustrip(u"Gyr", lookback_time(c, 1 / a - 1) - lookback_time(c, z))
+        a = collect(range(0.02, 0.5; length=200))
+        @testset "$(nameof(typeof(c)))" for c in (
+            COSMO,
+            cosmology(; h=0.5, OmegaM=1.0, OmegaR=0),
+            cosmology(; h=0.7, OmegaM=0.3, OmegaK=0.1),
+            cosmology(; h=0.7, OmegaM=0.3, w0=-0.9, wa=0.1),
+        )
+            @test stellar_ages(a, c, 1.0) ≈ direct.((c,), a, 1.0) rtol = 1e-7
+            @test all(isapprox.(stellar_ages(a, c, 1.0), direct.((c,), a, 1.0); rtol=1e-7, atol=1e-8))
+        end
+
+        # analytic age in a universe with only matter
+        eds = cosmology(; h=0.7, OmegaM=1.0, OmegaR=0)
+        t0 = 2 / 3 * 9.777922216807891 / 0.7
+        @test stellar_ages([0.25, 1.0], eds, 0) ≈ [t0 * (1 - 0.25^1.5), 0] rtol = 1e-7
+
+        # stars that formed at the snapshot, including rounding of the stored scale factor
+        @test iszero(stellar_ages([0.5, 0.5], COSMO, 1))
+        a_obs = 1 / (1 + 0.7)
+        @test iszero(stellar_ages([nextfloat(Float32(a_obs))], COSMO, 0.7; future=:error))
+        # stars that form after the snapshot
+        @test stellar_ages([0.3, 0.51, 0.9], COSMO, 1; future=:zero) ==
+              [only(stellar_ages([0.3], COSMO, 1)), 0, 0]
+        @test stellar_ages([0.51], COSMO, 1; future=:zero) == [0]
+        a = [0.3, 0.5, 0.5001, 0.6, 1.0, 1.3]
+        ages = stellar_ages(a, COSMO, 1)
+        @test all(isapprox.(ages, direct.((COSMO,), a, 1); rtol=1e-7, atol=1e-9))
+        @test iszero(ages[2]) && all(<(0), ages[3:end])
+        @test stellar_ages([0.3, 0.4], COSMO, 1; future=:zero) == stellar_ages([0.3, 0.4], COSMO, 1)
+        @test_throws "future must be :negative, :zero, or :error, got :none" stellar_ages(
+            [0.3],
+            COSMO,
+            1;
+            future=:none,
+        )
+        @test_throws "formation scale factor 0.51 is larger than the scale factor 0.5" stellar_ages(
+            [0.3, 0.51],
+            COSMO,
+            1;
+            future=:error,
+        )
+        @test_throws "must be finite" stellar_ages([0.3, Inf], COSMO, 0)
+        @test_throws "must be positive, but the smallest is -0.4" stellar_ages([0.3, -0.4], COSMO, 0)
+        @test_throws "must be positive" stellar_ages([0.0], COSMO, 0)
+        @test_throws "must be positive" stellar_ages([0.3, NaN], COSMO, 0)
+
+        ages = stellar_ages(Float32[0.2, 0.4], COSMO, 0)
+        @test ages isa Vector{Float32}
+        @test ages ≈ stellar_ages([0.2, 0.4], COSMO, 0)
+        @test stellar_ages([0.2, 0.4], COSMO, 0; unitful=true) == stellar_ages([0.2, 0.4], COSMO, 0) * u"Gyr"
+        @test stellar_ages(Float32[], COSMO, 0) isa Vector{Float32}
+        @test stellar_ages(Float32[], COSMO, 0; unitful=true) == Float32[] * u"Gyr"
+        @test stellar_ages(OffsetArray([0.2, 0.4], -2), COSMO, 0) ==
+              OffsetArray(stellar_ages([0.2, 0.4], COSMO, 0), -2)
+        @test stellar_ages(@view([0.2, 0.3, 0.4][1:2:3]), COSMO, 0) == stellar_ages([0.2, 0.4], COSMO, 0)
+
+        snapshot = get_snapshot(mocksim(), 2)
+        @test stellar_ages([0.2, 0.4], snapshot) ==
+              stellar_ages([0.2, 0.4], cosmology(get_simulation(snapshot)), 1)
+        @test_throws "larger than the scale factor 0.5" stellar_ages([0.6], snapshot; future=:error)
+        @test_throws "not cosmological" stellar_ages([0.2], get_last_snapshot(mocksim(; cosmological=false)))
+    end
+
+    @testset "Ages of the stars of a halo" begin
+        snapshot = get_snapshot(mocksim(), 2)
+        a = [0.2, 0.4, 0.6]
+        stars() = Particles(:stars, :a_form => a)
+        halo = Halo(snapshot, 1)
+        halo.stars = stars()
+        @test add_stellar_ages!(halo) === halo
+        @test halo.stars.age == stellar_ages(a, snapshot)
+        add_stellar_ages!(halo; future=:zero, ageprop=:t)
+        @test halo.stars.t == stellar_ages(a, snapshot; future=:zero)
+        @test_throws "larger than the scale factor" add_stellar_ages!(halo; future=:error)
+
+        pc = SimulationParticleCollection(snapshot)
+        pc.new = Particles(:new, :a => a)
+        CosmoReaderBase.record_units!(pc, :physical, true)
+        add_stellar_ages!(pc; ptype=:new, aprop=:a)
+        @test pc.new.age == stellar_ages(a, snapshot; unitful=true)
+
+        # no stars
+        halo = Halo(snapshot, 1)
+        @test isempty(add_stellar_ages!(halo; ptype=:gas))
+        halo.stars = Particles(:stars)
+        @test isempty(add_stellar_ages!(halo).stars)
+        halo.stars = Particles(:stars, :a_form => Float32[])
+        @test add_stellar_ages!(halo).stars.age == Float32[]
+
+        halo.stars = Particles(:stars, :mass => [1.0])
+        @test_throws "particles of type :stars do not have the property :a_form" add_stellar_ages!(halo)
+        @test_throws "no particle type :star, only :dm, :gas" add_stellar_ages!(halo; ptype=:star)
+        halo = Halo(get_last_snapshot(mocksim(; cosmological=false)), 1)
+        halo.stars = stars()
+        @test_throws "not cosmological" add_stellar_ages!(halo)
+    end
+
+    @testset "Star formation" begin
+        t = [0.0, 1.0, 2.5, 0.5, 3.0, 4.0]
+        m = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0] * 1e9
+        # lower edges belong to a bin, upper edges only to the last bin
+        @test (@inferred star_formation_history(t, m, [0, 1, 3])) ≈ [9.0, 11.0]
+        @test star_formation_history(t, m, 0.5:0.5:1.5) ≈ [16.0, 4.0]
+        @test star_formation_history(t, m, [5, 6]) == [0.0]
+        @test star_formation_history(Float64[], Float64[], [0, 1]) == [0.0]
+        @test sum(star_formation_history(t, m, [0, 0.3, 2, 4]) .* [0.3, 1.7, 2]) * 1e9 ≈ sum(m)
+        rates = star_formation_history(t * u"Gyr", m * u"Msun", [0, 1000, 3000] * u"Myr")
+        @test rates ≈ [9.0, 11.0] * u"Msun/yr"
+        @test unit(eltype(rates)) == u"Msun/yr"
+        @test star_formation_history(OffsetArray(t, 3), OffsetArray(m, 3), OffsetArray([0, 1, 3], -5)) ≈
+              [9.0, 11.0]
+
+        @test star_formation_rate(t, m, 1) ≈ 11.0
+        @test star_formation_rate(t, m, 0.1) ≈ 10.0
+        # stars that form after the snapshot
+        @test star_formation_rate([-0.2, 0.05, 2.0], [1.0, 2.0, 4.0] * 1e9, 1) ≈ 2.0
+        @test star_formation_rate([-0.2, 0.05] * u"Gyr", [1.0, 2.0] * 1e9u"Msun", 1u"Gyr") ≈ 2.0u"Msun/yr"
+        @test star_formation_rate(t * u"Gyr", m * u"Msun", 100u"Myr") ≈ 10.0u"Msun/yr"
+
+        @test_throws "strictly increasing" star_formation_history(t, m, [0, 1, 1])
+        @test_throws "strictly increasing" star_formation_history(t, m, [0, NaN])
+        @test_throws "at least two edges" star_formation_history(t, m, [0])
+        @test_throws "must not contain NaN" star_formation_history([NaN], [1.0], [0, 1])
+        @test_throws "same indices" star_formation_history(t, m[1:2], [0, 1])
+        @test_throws "either both or none of t and mass_init" star_formation_history(t * u"Gyr", m, [0, 1])
+        @test_throws "either both or none of t and edges" star_formation_history(
+            t * u"Gyr",
+            m * u"Msun",
+            [0, 1],
+        )
+        @test_throws "Δt must be positive" star_formation_rate(t, m, 0)
+    end
+
+    @testset "Densities" begin
+        # 2.7754e11 h² M⊙/Mpc³
+        @test critical_density(COSMO, 0) ≈ 277.54 * 0.7^2 rtol = 1e-4
+        @test critical_density(COSMO, 0; unitful=true) ≈ critical_density(COSMO, 0) * u"Msun/kpc^3"
+        @test critical_density(COSMO, 2) ≈ critical_density(COSMO, 0) * (0.3 * 27 + 0.7) rtol = 1e-3
+        @test critical_density(COSMO, 2; units=:comoving) ≈ critical_density(COSMO, 2) / 27
+        @test mean_density(COSMO, 0) ≈ 0.3 * critical_density(COSMO, 0)
+        @test mean_density(COSMO, 2) ≈ 27 * mean_density(COSMO, 0)
+        @test mean_density(COSMO, 2; units=:comoving) ≈ mean_density(COSMO, 0)
+        @test_throws "units must be :physical or :comoving, got :sim" critical_density(COSMO, 0; units=:sim)
+
+        # 18π² in a universe with only matter
+        @test virial_overdensity(cosmology(; h=0.7, OmegaM=1.0, OmegaR=0), 0) ≈ 18π^2
+        @test virial_overdensity(COSMO, 0) ≈ 101 rtol = 0.01
+        @test_throws MethodError virial_overdensity(cosmology(; h=0.7, OmegaM=0.3, OmegaK=0.1), 0)
+
+        @test overdensity_threshold(COSMO, 1, "200c") ≈ 200 * critical_density(COSMO, 1)
+        @test overdensity_threshold(COSMO, 1, "500m") ≈ 500 * mean_density(COSMO, 1)
+        @test overdensity_threshold(COSMO, 1, "vir"; units=:comoving, unitful=true) ≈
+              virial_overdensity(COSMO, 1) * critical_density(COSMO, 1) / 8 * u"Msun/kpc^3"
+        for definition in ("200", "c", "0c", "200C", "virial", "200c ", "")
+            @test_throws "must be \"vir\" or like \"200c\"" overdensity_threshold(COSMO, 0, definition)
+        end
+
+        snapshot = get_snapshot(mocksim(), 2)
+        c = cosmology(get_simulation(snapshot))
+        @test critical_density(snapshot) == critical_density(c, 1)
+        @test mean_density(snapshot; units=:comoving) == mean_density(c, 1; units=:comoving)
+        @test virial_overdensity(snapshot) == virial_overdensity(c, 1)
+        @test overdensity_threshold(snapshot, "200m"; unitful=true) ==
+              overdensity_threshold(c, 1, "200m"; unitful=true)
+        @test_throws "not cosmological" critical_density(get_last_snapshot(mocksim(; cosmological=false)))
+    end
+
+    @testset "Spherical overdensity" begin
+        # an isothermal sphere: the mass within r is proportional to r, so the mean density is m / (4π/3 n r²)
+        n = 10_000
+        r = (1:n) ./ 100
+        pos = stack(((i, r),) -> circshift([r, 0, 0], i), pairs(r))
+        m = fill(2.0, n)
+        m_per_r = 200.0
+        ρ = 0.05
+        so = @inferred spherical_overdensity(pos, m, ρ)
+        @test so.r ≈ sqrt(m_per_r / (4π / 3 * ρ)) rtol = 1e-3
+        @test so.m ≈ m_per_r * so.r rtol = 1e-3
+        @test so.m / (4π / 3 * so.r^3) ≈ ρ
+        @test so.m == 2 * count(<(so.r), r)
+
+        # independent of the order, the center, the array types, and the units
+        perm = reverse(1:n)
+        @test spherical_overdensity(pos[:, perm], m, ρ) == so
+        r0 = [1.0, 2.0, 3.0]
+        @test all(values(spherical_overdensity(pos .+ r0, m, ρ; r0)) .≈ values(so))
+        @test spherical_overdensity(OffsetArray(r .^ 2, 2), OffsetArray(m, 2), ρ).m == so.m
+        @test spherical_overdensity(Float32.(pos), Float32.(m), ρ).r ≈ so.r rtol = 1e-3
+        withunits = spherical_overdensity(pos * u"kpc", m * u"Msun", ρ * u"Msun/kpc^3")
+        @test withunits.r ≈ so.r * u"kpc" && withunits.m ≈ so.m * u"Msun"
+        withunits = spherical_overdensity(pos * u"kpc", m * u"Msun", uconvert(u"g/cm^3", ρ * u"Msun/kpc^3"))
+        @test withunits.r ≈ so.r * u"kpc"
+        p = Particles(:dm, :x => pos, :m => m)
+        @test spherical_overdensity(p, ρ; posprop=:x, massprop=:m) == so
+
+        # the largest of several spheres
+        shells = spherical_overdensity([1.0, 100.0, 1e6], [10.0, 5000.0, 1.0], 1.0)
+        @test shells.m == 5010
+
+        @test_throws "is below 1.0e10 at all radii" spherical_overdensity(pos, m, 1e10)
+        @test_throws "include particles at larger radii" spherical_overdensity(pos, m, 1e-10)
+        @test_throws "no particles" spherical_overdensity(Float64[], Float64[], 1.0)
+        @test_throws "must not contain NaN" spherical_overdensity([NaN], [1.0], 1.0)
+        @test_throws "density must be positive" spherical_overdensity(pos, m, 0)
+        @test_throws "same indices" spherical_overdensity(pos, m[1:2], 1.0)
+        @test_throws "either both or none of r² and mass" spherical_overdensity(pos * u"kpc", m, 1.0)
+        @test_throws "either both or none of mass and ρ" spherical_overdensity(pos, m, 1.0u"Msun/kpc^3")
+
+        # particles of several types of a halo in each kind of units
+        snapshot = get_snapshot(mocksim(), 2)
+        @testset "units=$units, unitful=$unitful" for units in (:physical, :comoving),
+            unitful in (false, true)
+
+            halo = Halo(snapshot, 1)
+            ρ = overdensity_threshold(snapshot, "200c"; units, unitful)
+            len, mass = unitful ? (u"kpc", u"Msun") : (1, 1)
+            dm = Particles(:dm, :pos => pos[:, 1:2:end] * len, :mass => m[1:2:end] * 1e6 * mass)
+            gas = Particles(:gas, :pos => pos[:, 2:2:end] * len, :mass => m[2:2:end] * 1e6 * mass)
+            halo.dm = dm
+            halo.gas = gas
+            @test_throws "units of the particles of the halo are not recorded" spherical_overdensity(
+                halo,
+                "200c",
+            )
+            CosmoReaderBase.record_units!(halo, units, unitful)
+            res = spherical_overdensity(halo, "200c")
+            expected = spherical_overdensity(pos * len, m * 1e6 * mass, ρ)
+            @test res.r ≈ expected.r
+            @test res.m ≈ expected.m
+        end
+        halo = Halo(snapshot, 1)
+        CosmoReaderBase.record_units!(halo, :sim, false)
+        @test_throws "units must be :physical or :comoving, got :sim" spherical_overdensity(halo, "200c")
+        # a type without masses
+        halo = Halo(snapshot, 1)
+        halo.dm = Particles(:dm, :pos => pos, :mass => m)
+        halo.gas = Particles(:gas, :pos => pos)
+        CosmoReaderBase.record_units!(halo, :physical, false)
+        @test_throws "some of the particle types do not have the property :mass" spherical_overdensity(
+            halo,
+            "200c",
+        )
+    end
+
+    @testset "Virial quantities" begin
+        m = 1e12
+        r = @inferred virial_radius(m, COSMO, 1, "200c")
+        @test m / (4π / 3 * r^3) ≈ 200 * critical_density(COSMO, 1)
+        v = @inferred virial_velocity(m, COSMO, 1, "200c")
+        @test v ≈ sqrt(4.30092e-6 * m / r) rtol = 1e-4
+        # v = 10 H r for 200 times the critical density
+        @test v ≈ 10 * ustrip(u"km/s/kpc", Cosmology.H(COSMO, 1)) * r
+        T = @inferred virial_temperature(m, COSMO, 1, "200c")
+        # μ m_p v² / 2k = 35.8 K (μ / 0.59) (v / km/s)²
+        @test T ≈ 35.73 * v^2 rtol = 1e-3
+        @test virial_temperature(m, COSMO, 1, "200c"; μ=1.18) ≈ 2T
+        @test virial_temperature(m, COSMO, 1, "200c"; mu=1.18) ≈ 2T
+        @test_throws "only one can be given" virial_temperature(m, COSMO, 1, "200c"; mu=1.18, μ=1.18)
+        @test virial_radius(m * u"Msun", COSMO, 1, "200c") ≈ r * u"kpc"
+        @test virial_velocity(m * u"Msun", COSMO, 1, "200c") ≈ v * u"km/s"
+        @test virial_temperature(m * u"Msun", COSMO, 1, "200c") ≈ T * u"K"
+        @test unit(virial_radius(m * u"Msun", COSMO, 1, "200c")) == u"kpc"
+
+        snapshot = get_snapshot(mocksim(), 2)
+        c = cosmology(get_simulation(snapshot))
+        for f in (virial_radius, virial_velocity, virial_temperature)
+            @test f(m, snapshot, "vir") == f(m, c, 1, "vir")
+            @test_throws "mass must be positive" f(0, COSMO, 0, "vir")
+        end
+        @test_throws "molecular weight must be positive" virial_temperature(m, COSMO, 0, "vir"; μ=0)
     end
 end

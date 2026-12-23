@@ -2,7 +2,7 @@ using CosmoParticleUtils
 using Documenter
 using DocumenterInterLinks
 
-DocMeta.setdocmeta!(CosmoParticleUtils, :DocTestSetup, :(using CosmoParticleUtils); recursive=true)
+include("doctestsetup.jl")
 
 links = InterLinks(
     "Julia" => "https://docs.julialang.org/en/v1/",

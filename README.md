@@ -44,3 +44,32 @@ rhalf = half_mass_radius(p; r0=com, rmax=30.0)  # half-mass radius within 30 aro
 boxcorners = ([0.0, 0.0, 0.0], [100.0, 100.0, 100.0])
 hsml = smoothing_lengths(p, 32; periodic=true, boxcorners)
 ```
+
+With the snapshots and halos of a reader built on
+[CosmoReaderBase](https://github.com/lucasvalenzuela/CosmoReaderBase.jl), the functions that need a cosmology and a
+redshift take them from the snapshot:
+
+```julia
+using CosmoParticleUtils, GadgetReader
+
+sim = GadgetSimulation("path/to/simulation")
+snapshot = get_last_snapshot(sim)
+halo = Halo(snapshot, 0)
+
+# all matter around the center of the halo, beyond the radius that is searched for
+rvir = read_prop(halo, :rvir)
+typeprops = [
+    :gas => [:pos, :mass],
+    :dm => [:pos, :mass],
+    :stars => [:pos, :mass, :a_form, :iM],
+    :bh => [:pos, :mass],
+]
+read_particles!(halo, typeprops, 3rvir; shift_to_center=true)
+r, m = spherical_overdensity(halo, "200c")  # radius in kpc and mass in M⊙
+
+add_stellar_ages!(halo)                                              # as halo.stars.age in Gyr
+sfr = star_formation_rate(halo.stars.age, halo.stars.iM, 0.1)        # over the last 100 Myr in M⊙/yr
+sfh = star_formation_history(halo.stars.age, halo.stars.iM, 0:0.5:13.5)  # in M⊙/yr in bins of 500 Myr
+
+virial_temperature(m, snapshot, "200c")                              # in K
+```

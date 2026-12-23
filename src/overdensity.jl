@@ -1,0 +1,215 @@
+# Physical densities in M⊙/kpc³
+_critical_density(c::AbstractCosmology, z::Real) =
+    ustrip(u"Msun/kpc^3", 3 * Cosmology.H(c, z)^2 / (8π * Unitful.G))
+_mean_density(c::AbstractCosmology, z::Real) = c.Ω_m * _critical_density(c, 0) * (1 + z)^3
+
+function _overdensity_threshold(c::AbstractCosmology, z::Real, definition::AbstractString)
+    definition == "vir" && return virial_overdensity(c, z) * _critical_density(c, z)
+    m = match(r"^([1-9]\d*)([cm])$", definition)
+    isnothing(m) && throw(
+        ArgumentError("the definition must be \"vir\" or like \"200c\" or \"200m\", got $(repr(definition))"),
+    )
+    Δ = parse(Int, m[1]::AbstractString)
+    return Δ * (m[2] == "c" ? _critical_density(c, z) : _mean_density(c, z))
+end
+
+# Converts the physical density `ρ` in M⊙/kpc³ at redshift `z`.
+function _convert_density(ρ::Real, z::Real; units::Symbol=:physical, unitful::Bool=false)
+    units in (:physical, :comoving) ||
+        throw(ArgumentError("units must be :physical or :comoving, got :$units"))
+    val = units === :comoving ? ρ / (1 + z)^3 : ρ
+    return unitful ? val * u"Msun/kpc^3" : val
+end
+
+"""
+    critical_density(snapshot::AbstractSnapshot; units=:physical, unitful=false)
+    critical_density(c::Cosmology.AbstractCosmology, z::Real; units=:physical, unitful=false)
+
+Returns the critical density ``3H² / 8πG`` of the universe in M⊙/kpc³ at the redshift of the snapshot or `z`.
+
+# Keyword arguments
+- `units::Symbol=:physical`: `:physical`, or `:comoving` for the mass per comoving volume
+- `unitful::Bool=false`: whether the density is returned with units
+
+# Examples
+```jldoctest
+julia> c = cosmology(; h=0.7, OmegaM=0.3);
+
+julia> round(critical_density(c, 0); digits=2)
+135.99
+
+julia> round(u"Msun/kpc^3", critical_density(c, 0; unitful=true); digits=2)
+135.99 M⊙ kpc^-3
+```
+"""
+critical_density(c::AbstractCosmology, z::Real; kwargs...) =
+    _convert_density(_critical_density(c, z), z; kwargs...)
+
+"""
+    mean_density(snapshot::AbstractSnapshot; units=:physical, unitful=false)
+    mean_density(c::Cosmology.AbstractCosmology, z::Real; units=:physical, unitful=false)
+
+Returns the mean matter density of the universe in M⊙/kpc³ at the redshift of the snapshot or `z`.
+
+# Keyword arguments
+- `units::Symbol=:physical`: `:physical`, or `:comoving` for the mass per comoving volume
+- `unitful::Bool=false`: whether the density is returned with units
+
+# Examples
+```jldoctest
+julia> c = cosmology(; h=0.7, OmegaM=0.3);
+
+julia> round(mean_density(c, 1); digits=2)
+326.38
+
+julia> mean_density(c, 1; units=:comoving) ≈ mean_density(c, 0)
+true
+```
+"""
+mean_density(c::AbstractCosmology, z::Real; kwargs...) = _convert_density(_mean_density(c, z), z; kwargs...)
+
+"""
+    virial_overdensity(snapshot::AbstractSnapshot)
+    virial_overdensity(c::Cosmology.FlatLCDM, z::Real)
+
+Returns the mean density of a virialized halo in units of the critical density from the spherical collapse model, with
+the fit ``18π² + 82x - 39x²`` for ``x = Ω_m(z) - 1`` by
+[Bryan & Norman (1998)](https://scixplorer.org/abs/1998ApJ...495...80B/abstract). The fit is only valid for a flat universe
+with a cosmological constant. Subfind
+([Springel et al. 2001](https://scixplorer.org/abs/2001MNRAS.328..726S/abstract),
+[Dolag et al. 2009](https://scixplorer.org/abs/2009MNRAS.399..497D/abstract)) uses it for the top-hat masses and radii of
+halos.
+
+# Examples
+```jldoctest
+julia> c = cosmology(; h=0.7, OmegaM=0.3);
+
+julia> round(virial_overdensity(c, 0); digits=1)
+101.1
+```
+"""
+function virial_overdensity(c::FlatLCDM, z::Real)
+    x = _mean_density(c, z) / _critical_density(c, z) - 1
+    return 18π^2 + 82x - 39x^2
+end
+
+"""
+    overdensity_threshold(snapshot::AbstractSnapshot, definition::AbstractString; units=:physical, unitful=false)
+    overdensity_threshold(c::Cosmology.AbstractCosmology, z::Real, definition::AbstractString; units=:physical, unitful=false)
+
+Returns the mean density in M⊙/kpc³ within the radius of a halo for the spherical overdensity `definition`:
+- `"200c"`, `"500c"`, etc.: 200 or 500 times the [`critical_density`](@ref)
+- `"200m"`, `"500m"`, etc.: 200 or 500 times the [`mean_density`](@ref)
+- `"vir"`: [`virial_overdensity`](@ref) times the [`critical_density`](@ref)
+
+# Keyword arguments
+- `units::Symbol=:physical`: `:physical`, or `:comoving` for the mass per comoving volume
+- `unitful::Bool=false`: whether the density is returned with units
+
+# Examples
+```jldoctest
+julia> c = cosmology(; h=0.7, OmegaM=0.3);
+
+julia> overdensity_threshold(c, 0, "200c") ≈ 200 * critical_density(c, 0)
+true
+
+julia> overdensity_threshold(c, 0, "vir") ≈ virial_overdensity(c, 0) * critical_density(c, 0)
+true
+```
+"""
+overdensity_threshold(c::AbstractCosmology, z::Real, definition::AbstractString; kwargs...) =
+    _convert_density(_overdensity_threshold(c, z, definition), z; kwargs...)
+
+
+"""
+    spherical_overdensity(halo::AbstractHalo, definition::AbstractString; r0=nothing, posprop=:pos, massprop=:mass)
+    spherical_overdensity(p::AbstractParticles, ρ::Number; r0=nothing, posprop=:pos, massprop=:mass)
+    spherical_overdensity(pos::AbstractMatrix{<:Number}, mass::AbstractVector{<:Number}, ρ::Number; r0=nothing)
+    spherical_overdensity(r²::AbstractVector{<:Number}, mass::AbstractVector{<:Number}, ρ::Number)
+
+Returns the radius `r` and the mass `m` of the sphere with the mean density `ρ` as a `NamedTuple` `(; r, m)`.
+
+For a halo, `ρ` is the [`overdensity_threshold`](@ref) of the `definition`, e.g., `"200c"`, at its snapshot, and all
+particle types that the halo holds contribute to the mass. For other particles, `ρ` has to be in the units of the
+particles, e.g., in M⊙/kpc³ for positions in kpc and masses in M⊙. If there are several such spheres, the largest one is returned.
+
+The particles have to
+- include all types of particles, since the density is that of the total matter,
+- reach beyond the radius: particles of a friends-of-friends group or subhalo alone lack the other matter within the
+  radius, so read the particles within a larger sphere, and
+- not be split by the border of a periodic box.
+
+# Keyword arguments
+- `r0::Union{AbstractVector{<:Number},Nothing}=nothing`: center of the sphere; `nothing` means the origin, e.g., for
+  particles read with `shift_to_center=true`
+
+# Examples
+```jldoctest
+julia> pos = [1.0 0.0 -2.0 0.0; 0.0 1.0 0.0 0.0; 0.0 0.0 0.0 9.0];
+
+julia> mass = [4.0, 4.0, 4.0, 4.0];
+
+julia> r, m = spherical_overdensity(pos, mass, 0.3);
+
+julia> m
+12.0
+
+julia> m / (4π / 3 * r^3) ≈ 0.3
+true
+```
+"""
+function spherical_overdensity(r²::AbstractVector{<:Number}, mass::AbstractVector{<:Number}, ρ::Number)
+    _check_same_axes("r²", r², "mass", mass)
+    _check_same_unitful("r²", r², "mass", mass)
+    _check_same_unitful("mass", mass, "ρ", ρ)
+    isempty(r²) && throw(ArgumentError("no particles given"))
+    any(isnan, r²) && throw(ArgumentError("the squared radii must not contain NaN"))
+    ρ > zero(ρ) || throw(ArgumentError("the density must be positive, got $ρ"))
+
+    # mass of a sphere of radius 1 in the unit of the radii, in the unit of the masses
+    unit_r = sqrt(oneunit(eltype(r²)))
+    unit_m = oneunit(eltype(mass))
+    sphere = Float64(4π / 3 * ρ * unit_r^3 / unit_m)
+
+    r2 = ustrip.(r²)
+    enclosed = 0.0
+    m = NaN
+    outermost_is_dense = false
+    for i in sortperm(r2)
+        enclosed += ustrip(mass[i])
+        x = Float64(r2[i])
+        outermost_is_dense = enclosed >= sphere * x * sqrt(x)
+        outermost_is_dense && (m = enclosed)
+    end
+    isnan(m) && throw(ArgumentError("the mean density around the center is below $ρ at all radii"))
+    outermost_is_dense && throw(
+        ArgumentError("the mean density within all particles is above $ρ; include particles at larger radii"),
+    )
+    return (; r=cbrt(m / sphere) * unit_r, m=m * unit_m)
+end
+
+function spherical_overdensity(
+    pos::AbstractMatrix{<:Number},
+    mass::AbstractVector{<:Number},
+    ρ::Number;
+    r0::Union{AbstractVector{<:Number},Nothing}=nothing,
+)
+    r² = isnothing(r0) ? colnorm2(pos) : colnorm2(pos, r0)
+    return spherical_overdensity(r², mass, ρ)
+end
+
+function spherical_overdensity(
+    p::AbstractParticles,
+    ρ::Number;
+    posprop::Symbol=:pos,
+    massprop::Symbol=:mass,
+    kwargs...,
+)
+    pos, mass = p[posprop], p[massprop]
+    # the properties of the particles of a collection are missing for the types that do not have them
+    for (prop, val) in (posprop => pos, massprop => mass)
+        Missing <: eltype(val) &&
+            throw(ArgumentError("some of the particle types do not have the property :$prop"))
+    end
+    return spherical_overdensity(pos, mass, ρ; kwargs...)
+end
