@@ -22,7 +22,7 @@ CosmoParticleUtils = {path = ".."}
 [compat]
 Aqua = "0.8.14"
 CosmoParticles = "0.4"
-CosmoReaderBase = "0.5"
+CosmoReaderBase = "0.5.8"
 Cosmology = "1"
 ExplicitImports = "1.15"
 FillArrays = "1.18"

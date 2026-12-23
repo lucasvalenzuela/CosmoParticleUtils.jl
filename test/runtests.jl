@@ -362,6 +362,14 @@ end
             shrinking_factor=0,
         )
         @test center_of_mass_iterative(pos3, mass3, 1; limit_fraction=0) isa Vector{Float64}
+        for limit_fraction in (-0.1, 1.1, NaN)
+            @test_throws "limit_fraction must be between 0 and 1" center_of_mass_iterative(
+                pos3,
+                mass3,
+                1;
+                limit_fraction,
+            )
+        end
 
         # few particles: the iteration ends when the sphere contains a single particle
         fewpos = [4.0 4.2 3.8 4.0 4.0 -6.0 0.0 7.0; 3.0 3.0 3.0 3.2 2.8 0.0 -5.0 -6.0]
@@ -755,6 +763,13 @@ end
 
         @test star_formation_rate(t, m, 1) ≈ 11.0
         @test star_formation_rate(t, m, 0.1) ≈ 10.0
+        # stars given as particles
+        p = Particles(:stars, :age => t, :iM => m, :t => 2 .* t, :mass => 3 .* m)
+        @test star_formation_rate(p, 1) == star_formation_rate(t, m, 1)
+        @test star_formation_rate(p, 1; ageprop=:t, massprop=:mass) == star_formation_rate(2 .* t, 3 .* m, 1)
+        @test star_formation_history(p, 0:0.5:2) == star_formation_history(t, m, 0:0.5:2)
+        @test star_formation_history(p, 0:0.5:2; ageprop=:t, massprop=:mass) ==
+              star_formation_history(2 .* t, 3 .* m, 0:0.5:2)
         # stars that form after the snapshot
         @test star_formation_rate([-0.2, 0.05, 2.0], [1.0, 2.0, 4.0] * 1e9, 1) ≈ 2.0
         @test star_formation_rate([-0.2, 0.05] * u"Gyr", [1.0, 2.0] * 1e9u"Msun", 1u"Gyr") ≈ 2.0u"Msun/yr"
@@ -779,6 +794,23 @@ end
         )
         @test_throws "either both or none of ages and mass_init" star_formation_rate(t * u"Gyr", m, 1u"Gyr")
         @test_throws "either both or none of ages and Δt" star_formation_rate(t * u"Gyr", m * u"Msun", 1)
+    end
+
+    @testset "Particle types without a property" begin
+        x = rand(3, 10)
+        pc = ParticleCollection(
+            Particles(:dm, :pos => x, :vel => x, :mass => ones(10)),
+            Particles(:gas, :pos => x, :age => ones(10)),
+        )
+        msg(prop) = "some of the particle types do not have the property :$prop"
+        @test_throws msg(:mass) half_mass_radius(pc.all)
+        @test_throws msg(:age) half_mass_radius(pc.all; r2prop=:age)
+        @test_throws msg(:mass) center_of_mass_iterative(pc.all, 1)
+        @test_throws msg(:mass) center_of_mass_iterative_info(pc.all, 1)
+        @test_throws msg(:vel) center_of_velocity(pc.all)
+        @test_throws msg(:mass) center_of_velocity(pc.all; velprop=:pos)
+        @test_throws msg(:vel) smoothing_lengths(pc.all, 2; posprop=:vel)
+        @test_throws msg(:age) star_formation_rate(pc.all, 1)
     end
 
     @testset "Densities" begin
@@ -881,32 +913,42 @@ end
         @test_throws "no particles" spherical_overdensity(Float64[], Float64[], 1.0)
         @test_throws "must not contain NaN" spherical_overdensity([NaN], [1.0], 1.0)
         @test_throws "density must be positive" spherical_overdensity(pos, m, 0)
+        @test_throws "must have three dimensions, got 2" spherical_overdensity(pos[1:2, :], m, ρ)
         @test_throws "same particle indices" spherical_overdensity(pos, m[1:2], 1.0)
         @test_throws "either both or none of r² and mass" spherical_overdensity(pos * u"kpc", m, 1.0)
         @test_throws "either both or none of mass and ρ" spherical_overdensity(pos, m, 1.0u"Msun/kpc^3")
 
         # particles of several types of a halo in each kind of units
         snapshot = get_snapshot(mocksim(), 2)
-        @testset "units=$units, unitful=$unitful" for units in (:physical, :comoving),
-            unitful in (false, true)
+        @testset "units=$units, unitful=$unitful, shift_to_center=$shift_to_center" for units in (
+                :physical,
+                :comoving,
+            ),
+            unitful in (false, true),
+            shift_to_center in (false, true)
 
             halo = Halo(snapshot, 1)
+            read_particles!(halo, [:dm => [:pos]]; units, unitful, shift_to_center)
             ρ = overdensity_threshold(snapshot, "200c"; units, unitful)
             len, mass = unitful ? (u"kpc", u"Msun") : (1, 1)
-            dm = Particles(:dm, :pos => pos[:, 1:2:end] * len, :mass => m[1:2:end] * 1e6 * mass)
-            gas = Particles(:gas, :pos => pos[:, 2:2:end] * len, :mass => m[2:2:end] * 1e6 * mass)
-            halo.dm = dm
-            halo.gas = gas
-            @test_throws "units of the particles of the halo are not recorded" spherical_overdensity(
-                halo,
-                "200c",
-            )
-            CosmoReaderBase.record_units!(halo, units, unitful)
-            res = spherical_overdensity(halo, "200c")
+            center = shift_to_center ? zeros(3) * len : read_prop(halo, :pos; units, unitful)
+            x = pos * len .+ center
+            halo.dm = Particles(:dm, :pos => x[:, 1:2:end], :mass => m[1:2:end] * 1e6 * mass)
+            halo.gas = Particles(:gas, :pos => x[:, 2:2:end], :mass => m[2:2:end] * 1e6 * mass)
             expected = spherical_overdensity(pos * len, m * 1e6 * mass, ρ)
-            @test res.r ≈ expected.r
-            @test res.m ≈ expected.m
+            for res in (spherical_overdensity(halo, "200c"), spherical_overdensity(halo, "200c"; r0=center))
+                @test res.r ≈ expected.r
+                @test res.m ≈ expected.m
+            end
+
+            # the center is unknown after rotating the positions
+            CosmoParticles.rotate!(halo, [0.0 -1.0 0.0; 1.0 0.0 0.0; 0.0 0.0 1.0], [:pos])
+            @test_throws "center of the halo cannot be determined" spherical_overdensity(halo, "200c")
+            shift_to_center && @test spherical_overdensity(halo, "200c"; r0=center).m ≈ expected.m
         end
+        halo = Halo(snapshot, 1)
+        halo.dm = Particles(:dm, :pos => pos, :mass => m)
+        @test_throws "units of the particles of the halo are not recorded" spherical_overdensity(halo, "200c")
         halo = Halo(snapshot, 1)
         CosmoReaderBase.record_units!(halo, :sim, false)
         @test_throws "have to be read with units=:physical or units=:comoving, but were read with units=:sim" spherical_overdensity(
@@ -922,6 +964,19 @@ end
             halo,
             "200c",
         )
+    end
+
+    @testset "Redshift" begin
+        for z in (-1, -2, NaN)
+            msg = "the redshift must be larger than -1"
+            @test_throws msg stellar_ages([0.2], COSMO, z)
+            @test_throws msg critical_density(COSMO, z)
+            @test_throws msg mean_density(COSMO, z)
+            @test_throws msg virial_overdensity(COSMO, z)
+            @test_throws msg overdensity_threshold(COSMO, z, "200m")
+            @test_throws msg virial_radius(1e12, COSMO, z, "200c")
+        end
+        @test critical_density(COSMO, -0.5) > 0
     end
 
     @testset "Virial quantities" begin

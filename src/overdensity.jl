@@ -1,7 +1,12 @@
 # Physical densities in M⊙/kpc³
-_critical_density(c::AbstractCosmology, z::Real) =
-    ustrip(u"Msun/kpc^3", 3 * Cosmology.H(c, z)^2 / (8π * Unitful.G))
-_mean_density(c::AbstractCosmology, z::Real) = c.Ω_m * _critical_density(c, 0) * (1 + z)^3
+function _critical_density(c::AbstractCosmology, z::Real)
+    _check_redshift(z)
+    return ustrip(u"Msun/kpc^3", 3 * Cosmology.H(c, z)^2 / (8π * Unitful.G))
+end
+function _mean_density(c::AbstractCosmology, z::Real)
+    _check_redshift(z)
+    return c.Ω_m * _critical_density(c, 0) * (1 + z)^3
+end
 
 function _overdensity_threshold(c::AbstractCosmology, z::Real, definition::AbstractString)
     definition == "vir" && return virial_overdensity(c, z) * _critical_density(c, z)
@@ -25,7 +30,9 @@ end
     critical_density(snapshot::AbstractSnapshot; units=:physical, unitful=false)
     critical_density(c::Cosmology.AbstractCosmology, z::Real; units=:physical, unitful=false)
 
-Returns the critical density ``3H² / 8πG`` of the universe in M⊙/kpc³ at the redshift of the snapshot or `z`.
+Returns the critical density ``3H² / 8πG`` of the universe in M⊙/kpc³
+at the redshift of the [snapshot](@extref CosmoReaderBase.AbstractSnapshot), or at `z` for the
+[cosmology](@extref Cosmology.AbstractCosmology) `c`.
 
 # Keyword arguments
 - `units::Symbol=:physical`: `:physical`, or `:comoving` for the mass per comoving volume
@@ -49,7 +56,9 @@ critical_density(c::AbstractCosmology, z::Real; kwargs...) =
     mean_density(snapshot::AbstractSnapshot; units=:physical, unitful=false)
     mean_density(c::Cosmology.AbstractCosmology, z::Real; units=:physical, unitful=false)
 
-Returns the mean matter density of the universe in M⊙/kpc³ at the redshift of the snapshot or `z`.
+Returns the mean matter density of the universe in M⊙/kpc³
+at the redshift of the [snapshot](@extref CosmoReaderBase.AbstractSnapshot), or at `z` for the
+[cosmology](@extref Cosmology.AbstractCosmology) `c`.
 
 # Keyword arguments
 - `units::Symbol=:physical`: `:physical`, or `:comoving` for the mass per comoving volume
@@ -75,7 +84,7 @@ mean_density(c::AbstractCosmology, z::Real; kwargs...) = _convert_density(_mean_
 Returns the mean density of a virialized halo in units of the critical density from the spherical collapse model, with
 the fit ``18π² + 82x - 39x²`` for ``x = Ω_m(z) - 1`` by
 [Bryan & Norman (1998)](https://scixplorer.org/abs/1998ApJ...495...80B/abstract). The fit is only valid for a flat
-universe with a cosmological constant. Subfind
+universe with a cosmological constant, i.e., a [`FlatLCDM`](@extref Cosmology.FlatLCDM). Subfind
 ([Springel et al. 2001](https://scixplorer.org/abs/2001MNRAS.328..726S/abstract),
 [Dolag et al. 2009](https://scixplorer.org/abs/2009MNRAS.399..497D/abstract)) uses it for the top-hat masses and radii of
 halos.
@@ -135,8 +144,8 @@ overdensity_threshold(c::AbstractCosmology, z::Real, definition::AbstractString;
 
 Returns the radius `r` and the mass `m` of the sphere with the mean density `ρ` as a `NamedTuple` `(; r, m)`.
 
-For a halo, `ρ` is the [`overdensity_threshold`](@ref) of the `definition`, e.g., `"200c"`, at its snapshot, and all
-particle types that the halo holds contribute to the mass. For other particles, `ρ` has to be in the units of the
+For a [halo](@extref CosmoReaderBase.AbstractHalo), `ρ` is the [`overdensity_threshold`](@ref) of the `definition`,
+e.g., `"200c"`, at its snapshot, and all particle types that the halo holds contribute to the mass. For other particles, `ρ` has to be in the units of the
 particles, e.g., in M⊙/kpc³ for positions in kpc and masses in M⊙. The masses are a vector, or a number for equal
 masses. If there are several such spheres, the largest one is returned.
 
@@ -144,11 +153,14 @@ The particles have to
 - include all types of particles, since the density is that of the total matter,
 - reach beyond the radius: particles of a friends-of-friends group or subhalo alone lack the other matter within the
   radius, so read the particles within a larger sphere, and
-- not be split by the border of a periodic box.
+- not be split by the border of a periodic box. The particles read for a halo never are.
 
 # Keyword arguments
-- `r0::Union{AbstractVector{<:Number},Nothing}=nothing`: center of the sphere; `nothing` means the origin, e.g., for
-  particles read with `shift_to_center=true`
+- `r0::Union{AbstractVector{<:Number},Nothing}=nothing`: center of the sphere, in the coordinates of the particles.
+  `nothing` means the [center of the halo](@extref CosmoReaderBase.get_center), whether its particles were read with
+  `shift_to_center=true` or not, and the origin for other particles. After rotating the positions of a halo, `r0` has
+  to be given.
+- `posprop::Symbol=:pos` and `massprop::Symbol=:mass`: the properties with the positions and masses
 
 # Examples
 ```jldoctest
@@ -206,6 +218,8 @@ function spherical_overdensity(
     ρ::Number;
     r0::Union{AbstractVector{<:Number},Nothing}=nothing,
 )
+    size(pos, 1) == 3 ||
+        throw(DimensionMismatch("the positions must have three dimensions, got $(size(pos, 1))"))
     r² = isnothing(r0) ? colnorm2(pos) : colnorm2(pos, r0)
     return spherical_overdensity(r², mass, ρ)
 end
@@ -217,11 +231,5 @@ function spherical_overdensity(
     massprop::Symbol=:mass,
     kwargs...,
 )
-    pos, mass = p[posprop], p[massprop]
-    # the properties of the particles of a collection are missing for the types that do not have them
-    for (prop, val) in (posprop => pos, massprop => mass)
-        Missing <: eltype(val) &&
-            throw(ArgumentError("some of the particle types do not have the property :$prop"))
-    end
-    return spherical_overdensity(pos, mass, ρ; kwargs...)
+    return spherical_overdensity(_get_property(p, posprop), _get_property(p, massprop), ρ; kwargs...)
 end

@@ -25,6 +25,17 @@ _check_same_particles(_, _, _, ::Union{Number,Nothing}) = nothing
 
 _check_no_nan(r²) = any(isnan, r²) && throw(ArgumentError("the squared radii must not contain NaN"))
 
+# The property `prop` of the particles. The properties of all particles of a collection are missing for the particle types
+# that do not have them.
+function _get_property(p::AbstractParticles, prop::Symbol)
+    val = p[prop]
+    Missing <: eltype(val) &&
+        throw(ArgumentError("some of the particle types do not have the property :$prop"))
+    return val
+end
+
+_check_redshift(z) = z > -1 || throw(ArgumentError("the redshift must be larger than -1, got $z"))
+
 function _check_radius(name, r)
     # the comparison is false for NaN
     r >= zero(r) || throw(ArgumentError("$name must not be negative or NaN, got $r"))

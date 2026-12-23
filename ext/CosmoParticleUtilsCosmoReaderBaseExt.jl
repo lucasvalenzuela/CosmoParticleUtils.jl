@@ -6,6 +6,7 @@ using CosmoReaderBase:
     AbstractHalo,
     AbstractSimulationParticleCollection,
     AbstractSnapshot,
+    get_center,
     get_simulation,
     get_snapshot,
     get_units,
@@ -62,7 +63,13 @@ CosmoParticleUtils.virial_overdensity(snapshot::AbstractSnapshot) =
 CosmoParticleUtils.overdensity_threshold(snapshot::AbstractSnapshot, definition::AbstractString; kwargs...) =
     overdensity_threshold(_cosmology_and_redshift(snapshot)..., definition; kwargs...)
 
-function CosmoParticleUtils.spherical_overdensity(halo::AbstractHalo, definition::AbstractString; kwargs...)
+function CosmoParticleUtils.spherical_overdensity(
+    halo::AbstractHalo,
+    definition::AbstractString;
+    r0::Union{AbstractVector{<:Number},Nothing}=nothing,
+    posprop::Symbol=:pos,
+    massprop::Symbol=:mass,
+)
     recorded = get_units(halo)
     isnothing(recorded) && throw(ArgumentError("the units of the particles of the halo are not recorded"))
     recorded.units in (:physical, :comoving) || throw(
@@ -71,7 +78,8 @@ function CosmoParticleUtils.spherical_overdensity(halo::AbstractHalo, definition
         ),
     )
     ρ = overdensity_threshold(get_snapshot(halo), definition; recorded...)
-    return spherical_overdensity(halo.all, ρ; kwargs...)
+    center = isnothing(r0) ? get_center(halo; posprop) : r0
+    return spherical_overdensity(halo.all, ρ; r0=center, posprop, massprop)
 end
 
 CosmoParticleUtils.virial_radius(m::Number, snapshot::AbstractSnapshot, definition::AbstractString) =

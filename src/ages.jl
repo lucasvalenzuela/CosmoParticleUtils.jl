@@ -9,7 +9,8 @@ const _LOG_SCALE_FACTOR_STEP = 0.01
     stellar_ages(a_form::AbstractArray{<:Real}, snapshot::AbstractSnapshot; kwargs...)
     stellar_ages(a_form::AbstractArray{<:Real}, c::Cosmology.AbstractCosmology, z::Real; kwargs...)
 
-Returns the ages in Gyr at the snapshot, or at redshift `z`, of stars that formed at the scale factors `a_form`.
+Returns the ages in Gyr at the snapshot, or at redshift `z` for the
+[cosmology](@extref Cosmology.AbstractCosmology) `c`, of stars that formed at the scale factors `a_form`.
 
 Simulation outputs can hold stars with formation scale factors larger than that of the snapshot. Their ages are negative
 by default, see `future`. The scale factors have to be positive, so the wind particles of IllustrisTNG have to be
@@ -58,6 +59,7 @@ function stellar_ages(
 )
     future in (:negative, :zero, :error) ||
         throw(ArgumentError("future must be :negative, :zero, or :error, got :$future"))
+    _check_redshift(z)
     a_obs = Float64(Cosmology.scale_factor(z))
     T = float(eltype(a_form))
     isempty(a_form) && return _with_unit(similar(a_form, T), Val(unitful))
@@ -130,7 +132,8 @@ end
 Adds the ages of the stars at the snapshot of the particles as the property `ageprop`, computed with
 [`stellar_ages`](@ref) from their formation scale factors `aprop`.
 
-The particles can be those of a halo, a subhalo, or any other particles read from a snapshot of a cosmological
+The particles `pc` can be those of a [halo or subhalo](@extref CosmoReaderBase.AbstractHalo), or any
+[other particles](@extref CosmoReaderBase.AbstractSimulationParticleCollection) read from a snapshot of a cosmological
 simulation. The ages are in Gyr, with units if the particles were read with units. Particles without stars are left
 unchanged. This method is available when CosmoReaderBase is loaded, as it is by the readers built on it.
 

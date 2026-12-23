@@ -286,8 +286,8 @@ end
 function half_mass_radius(p::AbstractParticles; posprop=:pos, massprop=:mass, r2prop=nothing, kwargs...)
     if !isnothing(r2prop)
         haskey(kwargs, :r0) && throw(ArgumentError("r0 cannot be combined with r2prop"))
-        return half_mass_radius(p[r2prop], p[massprop]; kwargs...)
+        return half_mass_radius(_get_property(p, r2prop), _get_property(p, massprop); kwargs...)
     else
-        return half_mass_radius(p[posprop], p[massprop]; kwargs...)
+        return half_mass_radius(_get_property(p, posprop), _get_property(p, massprop); kwargs...)
     end
 end

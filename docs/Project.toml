@@ -15,7 +15,7 @@ CosmoParticleUtils = {path = ".."}
 
 [compat]
 CosmoParticles = "0.4"
-CosmoReaderBase = "0.5"
+CosmoReaderBase = "0.5.8"
 Cosmology = "1"
 Documenter = "1.19"
 DocumenterInterLinks = "1.1"

@@ -73,11 +73,11 @@ r, m = spherical_overdensity(halo, "200c")  # radius in kpc and mass in M⊙
 com = center_of_mass_iterative(halo.all, r)
 rhalf = half_mass_radius(halo.stars; r0=com, rmax=0.1r)
 
-add_stellar_ages!(halo)                                                # as halo.stars.age in Gyr
-sfr = star_formation_rate(halo.stars.age, halo.stars.iM, 0.1)          # over the last 100 Myr in M⊙/yr
-sfh = star_formation_history(halo.stars.age, halo.stars.iM, 0:0.5:14)  # in M⊙/yr in bins of 500 Myr
+add_stellar_ages!(halo)                             # as halo.stars.age in Gyr
+sfr = star_formation_rate(halo.stars, 0.1)          # over the last 100 Myr in M⊙/yr
+sfh = star_formation_history(halo.stars, 0:0.5:14)  # in M⊙/yr in bins of 500 Myr
 
-virial_temperature(m, snapshot, "200c")                                # in K
+virial_temperature(m, snapshot, "200c")             # in K
 ```
 
 ## Publications

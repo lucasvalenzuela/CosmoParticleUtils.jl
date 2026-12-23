@@ -53,7 +53,7 @@ function center_of_mass_iterative(
     massprop=:mass,
     kwargs...,
 )
-    center_of_mass_iterative(p[posprop], p[massprop], r_start; kwargs...)
+    center_of_mass_iterative(_get_property(p, posprop), _get_property(p, massprop), r_start; kwargs...)
 end
 
 """
@@ -109,6 +109,8 @@ function center_of_mass_iterative_info(
 ) where {T<:Number,R<:Number,S<:Real}
     0 < shrinking_factor < 1 ||
         throw(ArgumentError("shrinking_factor must be between 0 and 1, got $shrinking_factor"))
+    0 ≤ limit_fraction ≤ 1 ||
+        throw(ArgumentError("limit_fraction must be between 0 and 1, got $limit_fraction"))
     _check_radius("r_start", r_start)
     _check_radius("limit_radius", limit_radius)
 
@@ -189,7 +191,7 @@ function center_of_mass_iterative_info(
     massprop=:mass,
     kwargs...,
 )
-    center_of_mass_iterative_info(p[posprop], p[massprop], r_start; kwargs...)
+    center_of_mass_iterative_info(_get_property(p, posprop), _get_property(p, massprop), r_start; kwargs...)
 end
 
 # weights of the particles in the sphere; equal masses are not needed for the mean position

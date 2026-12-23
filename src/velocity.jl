@@ -88,8 +88,9 @@ function center_of_velocity(
     velprop=:vel,
     massprop=:mass,
 )
-    isnothing(rmax) && return center_of_velocity(particles[velprop], particles[massprop]; p)
-    return center_of_velocity(particles[posprop], particles[velprop], particles[massprop]; rmax, r0, p)
+    vel, mass = _get_property(particles, velprop), _get_property(particles, massprop)
+    isnothing(rmax) && return center_of_velocity(vel, mass; p)
+    return center_of_velocity(_get_property(particles, posprop), vel, mass; rmax, r0, p)
 end
 
 function _center_of_velocity(vel_mask, mass, mask, p)

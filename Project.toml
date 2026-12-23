@@ -22,7 +22,7 @@ CosmoParticleUtilsCosmoReaderBaseExt = "CosmoReaderBase"
 
 [compat]
 CosmoParticles = "0.4"
-CosmoReaderBase = "0.5"
+CosmoReaderBase = "0.5.8"
 Cosmology = "1"
 FastUnitfulOperations = "0.2"
 FillArrays = "1.18"

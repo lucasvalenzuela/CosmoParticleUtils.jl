@@ -106,4 +106,4 @@ function _kth_neighbor_distances(tree, pos, k)
 end
 
 smoothing_lengths(p::AbstractParticles, k::Integer; posprop=:pos, kwargs...) =
-    smoothing_lengths(p[posprop], k; kwargs...)
+    smoothing_lengths(_get_property(p, posprop), k; kwargs...)

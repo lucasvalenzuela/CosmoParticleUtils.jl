@@ -1,5 +1,6 @@
 """
     star_formation_history(t::AbstractVector, mass_init::AbstractVector, edges::AbstractVector)
+    star_formation_history(p::AbstractParticles, edges::AbstractVector; ageprop=:age, massprop=:iM)
 
 Returns the star formation rate in M⊙/yr in each of the bins between consecutive `edges`: the initial mass of the
 stars with `t` in the bin, divided by the width of the bin.
@@ -8,6 +9,9 @@ stars with `t` in the bin, divided by the width of the bin.
 their initial masses. Times are in Gyr and masses in M⊙, unless both have units. The `edges` have to be in strictly
 increasing order. A bin includes its lower edge, but not its upper edge, except for the last bin, which includes both.
 Stars outside the edges are left out.
+
+For [`AbstractParticles`](@extref CosmoParticles.AbstractParticles), e.g., the stars of a halo after
+[`add_stellar_ages!`](@ref), these are the properties `ageprop` and `massprop`.
 
 # Examples
 ```jldoctest
@@ -50,6 +54,13 @@ function star_formation_history(
     return _formation_rate.(masses .* oneunit(eltype(mass_init)), widths)
 end
 
+star_formation_history(
+    p::AbstractParticles,
+    edges::AbstractVector{<:Number};
+    ageprop::Symbol=:age,
+    massprop::Symbol=:iM,
+) = star_formation_history(_get_property(p, ageprop), _get_property(p, massprop), edges)
+
 _strip_to(::Type{<:Real}, edges) = collect(edges)
 _strip_to(::Type{T}, edges) where {T<:Number} = ustrip.(unit(T), collect(edges))
 
@@ -57,13 +68,17 @@ _formation_rate(mass::Real, Δt::Real) = mass / (1e9 * Δt)
 _formation_rate(mass::Number, Δt::Number) = uconvert(u"Msun/yr", mass / Δt)
 
 """
-    star_formation_rate(ages::AbstractVector{<:Number}, mass_init::AbstractVector{<:Number}, Δt::Number)
+    star_formation_rate(ages::AbstractVector, mass_init::AbstractVector, Δt::Number)
+    star_formation_rate(p::AbstractParticles, Δt::Number; ageprop=:age, massprop=:iM)
 
 Returns the star formation rate in M⊙/yr averaged over the last `Δt`: the initial mass of the stars with ages between
 0 and `Δt`, divided by `Δt`.
 
 Stars with negative ages, which form after the snapshot, are left out. The ages (see [`stellar_ages`](@ref)) and `Δt`
 are in Gyr and the initial masses `mass_init` in M⊙, unless all have units.
+
+For [`AbstractParticles`](@extref CosmoParticles.AbstractParticles), e.g., the stars of a halo after
+[`add_stellar_ages!`](@ref), these are the properties `ageprop` and `massprop`.
 
 # Examples
 ```jldoctest
@@ -72,6 +87,11 @@ julia> ages = [0.02, 0.05, 1.5];
 julia> mass_init = [1e8, 2e8, 4e9];
 
 julia> star_formation_rate(ages, mass_init, 0.1)
+3.0
+
+julia> stars = Particles(:stars, :age => ages, :iM => mass_init);
+
+julia> star_formation_rate(stars, 0.1)
 3.0
 
 julia> star_formation_rate(ages * u"Gyr", mass_init * u"Msun", 100u"Myr")
@@ -85,3 +105,6 @@ function star_formation_rate(ages::AbstractVector{<:Number}, mass_init::Abstract
     Δt > zero(Δt) || throw(ArgumentError("Δt must be positive, got $Δt"))
     return only(star_formation_history(ages, mass_init, [zero(Δt), Δt]))
 end
+
+star_formation_rate(p::AbstractParticles, Δt::Number; ageprop::Symbol=:age, massprop::Symbol=:iM) =
+    star_formation_rate(_get_property(p, ageprop), _get_property(p, massprop), Δt)
