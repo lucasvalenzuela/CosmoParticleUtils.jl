@@ -72,6 +72,7 @@ function center_of_velocity(
 
     _check_same_particles("vel", vel, "mass", mass)
     r² = isnothing(r0) ? colnorm2(pos) : colnorm2(pos, r0)
+    _check_no_nan(r²)
     mask = r² .≤ rmax^2
     any(mask) || _throw_no_particles(rmax)
     return _center_of_velocity(vel[:, mask], mass, mask, p)
@@ -99,7 +100,9 @@ function _center_of_velocity(vel_mask, mass, mask, p)
 end
 
 function _mean_velocity(vel_mask::AbstractMatrix, mass::AbstractVector, mask, mask2)
-    @views vec(mean(vel_mask[:, mask2], weights(CosmoParticles.ustrip_lazy(mass[mask][mask2])); dims=2))
+    w = weights(CosmoParticles.ustrip_lazy(@view mass[mask][mask2]))
+    _check_total_mass(sum(w))
+    return vec(mean(@view(vel_mask[:, mask2]), w; dims=2))
 end
 function _mean_velocity(vel_mask::AbstractMatrix, _::Union{Number,Nothing,AbstractFillVector}, _, mask2)
     @views vec(mean(vel_mask[:, mask2]; dims=2))

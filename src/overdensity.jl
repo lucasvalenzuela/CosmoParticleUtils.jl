@@ -179,12 +179,14 @@ function spherical_overdensity(r²::AbstractVector{<:Number}, mass::AbstractVect
         enclosed += ustrip(mass[i])
         x = Float64(r2[i])
         outermost_is_dense = enclosed >= sphere * x * sqrt(x)
-        outermost_is_dense && (m = enclosed)
+        # particles exactly at the center are always dense, but do not define a sphere by themselves
+        outermost_is_dense && x > 0 && (m = enclosed)
     end
-    isnan(m) && throw(ArgumentError("the mean density around the center is below $ρ at all radii"))
+    _check_total_mass(enclosed)
     outermost_is_dense && throw(
         ArgumentError("the mean density within all particles is above $ρ; include particles at larger radii"),
     )
+    isnan(m) && throw(ArgumentError("the mean density around the center is below $ρ at all radii"))
     return (; r=cbrt(m / sphere) * unit_r, m=m * unit_m)
 end
 

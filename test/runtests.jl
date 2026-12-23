@@ -381,6 +381,44 @@ end
         info = center_of_mass_iterative_info(fewpos, Fill(1.0, 8), 10.0; limit_radius=20.0, r0=[1.0, 1.0])
         @test info == (; center=[1.0, 1.0], radius=10.0, n=8, iterations=0, reason=:limit_radius)
 
+        # the last sphere has a radius of at least limit_radius
+        info = center_of_mass_iterative_info(fewpos, nothing, 10.0; limit_radius=10.0, limit_fraction=0.5)
+        @test (info.iterations, info.radius, info.reason) == (1, 10.0, :limit_radius)
+        @test info.center ≈ vec(mean(fewpos; dims=2))
+        info = center_of_mass_iterative_info(fewpos, nothing, 10.0; limit_radius=9.7)
+        @test info.iterations == 2
+        @test info.radius ≈ 9.75
+
+        # particles at the same position
+        samepos = [1.0 1.0 1.2 0.7 3.0; 0.0 0.0 0.0 0.0 0.0]
+        info = center_of_mass_iterative_info(samepos, ones(5), 5.0)
+        @test (info.center, info.n, info.reason) == ([1.0, 0.0], 2, :same_position)
+        @test center_of_mass_iterative(fill(0.1, 3, 7), nothing, 1.0) ≈ fill(0.1, 3)
+
+        # lazy masses of all particles of a collection
+        for u in (1.0, 1.0u"Msun")
+            pc = ParticleCollection(
+                Particles(:gas, :pos => pos3, :mass => mass3 * u),
+                Particles(:dm, :pos => pos3 .+ 0.1, :mass => Fill(0.5u, length(mass3))),
+            )
+            @test center_of_mass_iterative(pc.all, 1) ==
+                  center_of_mass_iterative(hcat(pos3, pos3 .+ 0.1), [mass3; fill(0.5, length(mass3))], 1)
+        end
+
+        @test_throws "pos and mass must have the same particle indices" center_of_mass_iterative(
+            pos3,
+            [mass3; mass3],
+            1,
+        )
+        @test_throws "pos and mass must have the same particle indices" center_of_mass_iterative(
+            pos3,
+            Fill(1.0, 3),
+            1,
+        )
+        @test_throws "total mass must be positive and finite" center_of_mass_iterative(pos3, zero(mass3), 1)
+        @test_throws "total mass must be positive and finite" center_of_mass_iterative(pos3, NaN .* mass3, 1)
+        @test_throws "must not contain NaN" center_of_mass_iterative([0.1 NaN; 0.0 0.0], [1.0, 1.0], 1)
+
         # starting sphere around r0
         c = [1.0, 2.0, 3.0]
         com = center_of_mass_iterative(pos3, mass3, 1)
@@ -476,6 +514,8 @@ end
         @test center_of_velocity(p3; r0=fill(0.1, 3), velprop=:pos) == center_of_velocity(pos3, mass3)
 
         @test_throws "no particles within rmax = 0.5" center_of_velocity(pos3 .+ 5, pos3, mass3; rmax=0.5)
+        @test_throws "must not contain NaN" center_of_velocity([0.1 NaN], [1.0 2.0], nothing; rmax=1)
+        @test_throws "total mass must be positive and finite" center_of_velocity(pos3, zero(mass3))
         @test_throws "no particles given" center_of_velocity(zeros(3, 0), Float64[])
         @test_throws "no particles given" center_of_velocity(zeros(3, 0), zeros(3, 0), nothing)
         @test_throws "pos and vel must have the same particle indices" center_of_velocity(
@@ -789,6 +829,24 @@ end
 
         @test_throws "is below 1.0e10 at all radii" spherical_overdensity(pos, m, 1e10)
         @test_throws "include particles at larger radii" spherical_overdensity(pos, m, 1e-10)
+        # particles exactly at the center contribute mass, but do not define a sphere by themselves
+        @test_throws "is below 1.0 at all radii" spherical_overdensity(
+            [0.0, 1.0, 100.0],
+            [0.0, 1e-3, 1e-3],
+            1.0,
+        )
+        @test_throws "is below 1.0 at all radii" spherical_overdensity(
+            [0.0, 1.0, 100.0],
+            [1e-9, 1e-3, 1e-3],
+            1.0,
+        )
+        @test spherical_overdensity([0.0, 1.0, 100.0], [3.0, 2.0, 1.0], 1.0).m == 5.0
+        @test_throws "include particles at larger radii" spherical_overdensity([0.0], [1.0], 1.0)
+        @test_throws "total mass must be positive and finite" spherical_overdensity(
+            [1.0, 9.0],
+            [5.0, NaN],
+            1.0,
+        )
         @test_throws "no particles" spherical_overdensity(Float64[], Float64[], 1.0)
         @test_throws "must not contain NaN" spherical_overdensity([NaN], [1.0], 1.0)
         @test_throws "density must be positive" spherical_overdensity(pos, m, 0)

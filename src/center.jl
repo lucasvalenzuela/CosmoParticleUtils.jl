@@ -63,13 +63,13 @@ end
 Returns the center of mass of [`center_of_mass_iterative`](@ref) together with information on
 the iteration, as a named tuple with the fields
 
-- `center`: the center of mass
+- `center`: the center of mass, or `r0` if `r_start` is below `limit_radius`
 - `radius`: the radius of the last sphere, whose particles determine the center
 - `n`: the number of particles in that sphere
 - `iterations`: the number of times the center was updated
 - `reason`: why the iteration stopped: `:limit_number` if the next sphere contains too few
-  particles, `:limit_radius` if its radius is below the limit, or `:single_particle` if the last
-  sphere contains a single particle
+  particles, `:limit_radius` if its radius is below the limit, `:single_particle` if the last
+  sphere contains a single particle, or `:same_position` if all its particles are at the same position
 
 The arguments and keyword arguments are the same as for [`center_of_mass_iterative`](@ref).
 
@@ -113,6 +113,8 @@ function center_of_mass_iterative_info(
     # colnorm2 converts the center to the element type of the positions; float returns float
     # arrays without copying
     pos = float(pos)
+    Base.require_one_based_indexing(pos)
+    _check_same_particles("pos", pos, "mass", mass)
 
     # the center is updated in place, so it is a new vector even if r0 is given
     r₀ = zeros(float(T), size(pos, 1))
@@ -124,11 +126,13 @@ function center_of_mass_iterative_info(
     r₀_prev = similar(r₀)
     shrink = oneunit(S) - shrinking_factor
     r²_max = r_start^2
-    r²_limit = (limit_radius / shrink)^2
+    r²_limit = limit_radius^2
 
     # positions and weights (masses without units) of the particles in the current sphere; the
     # first n columns are used, and particles leaving the sphere are removed in place
-    ind = findall(≤(r²_max), colnorm2(pos, r₀))
+    r² = colnorm2(pos, r₀)
+    _check_no_nan(r²)
+    ind = findall(≤(r²_max), r²)
     n = length(ind)
     n > 0 || throw(ArgumentError("no particles within r_start = $r_start of r0"))
     sphere_pos = pos[:, ind]
@@ -144,13 +148,18 @@ function center_of_mass_iterative_info(
     n_last = n
     iterations = 0
     while n ≥ nlimit && r²_max ≥ r²_limit
+        _check_total_mass(wsum)
         copyto!(r₀_prev, r₀)
         r₀ .= possum ./ wsum
         iterations += 1
         r²_last = r²_max
         n_last = n
-        # the center of a single particle is its position, which stays within every smaller sphere
-        n == 1 && return (; center=r₀, radius=sqrt(r²_last), n=n_last, iterations, reason=:single_particle)
+        # the center of a single particle or of particles at the same position is their position, which stays within
+        # every smaller sphere
+        if _have_same_position(sphere_pos, n)
+            reason = n == 1 ? :single_particle : :same_position
+            return (; center=r₀, radius=sqrt(r²_last), n=n_last, iterations, reason)
+        end
         r²_max *= shrink^2
 
         # the new sphere lies within the last one if the center moved by less than the difference
@@ -182,11 +191,20 @@ function center_of_mass_iterative_info(
 end
 
 # weights of the particles in the sphere; equal masses are not needed for the mean position
-_sphere_weights(mass::AbstractVector, ind) = float.(CosmoParticles.ustrip_lazy(view(mass, ind)))
+# The weights are changed in place, so they are copied to a `Vector` also for lazy arrays like the masses of all particles
+# of a collection.
+function _sphere_weights(mass::AbstractVector, ind)
+    w = CosmoParticles.ustrip_lazy(view(mass, ind))
+    return copyto!(Vector{float(eltype(w))}(undef, length(w)), w)
+end
 _sphere_weights(::Union{Number,Nothing,AbstractFillVector}, _) = nothing
 
 _weight(w::AbstractVector, j) = w[j]
 _weight(::Nothing, _) = true
+
+# Whether the first n positions are all the same
+_have_same_position(sphere_pos, n) =
+    all(j -> all(d -> sphere_pos[d, j] == sphere_pos[d, 1], axes(sphere_pos, 1)), 2:n)
 
 # Sets `possum` to the weighted sum of the first n positions and returns the sum of the weights.
 function _weighted_sum!(possum, sphere_pos, sphere_w, n)
