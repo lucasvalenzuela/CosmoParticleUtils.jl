@@ -79,6 +79,9 @@ julia> star_formation_rate(ages * u"Gyr", mass_init * u"Msun", 100u"Myr")
 ```
 """
 function star_formation_rate(ages::AbstractVector{<:Number}, mass_init::AbstractVector{<:Number}, Δt::Number)
+    _check_same_particles("ages", ages, "mass_init", mass_init)
+    _check_same_unitful("ages", ages, "mass_init", mass_init)
+    _check_same_unitful("ages", ages, "Δt", Δt)
     Δt > zero(Δt) || throw(ArgumentError("Δt must be positive, got $Δt"))
     return only(star_formation_history(ages, mass_init, [zero(Δt), Δt]))
 end

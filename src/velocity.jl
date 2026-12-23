@@ -69,6 +69,7 @@ function center_of_velocity(
 )
     _check_same_particles("pos", pos, "vel", vel)
     isnothing(rmax) && return center_of_velocity(vel, mass; p)
+    _check_radius("rmax", rmax)
 
     _check_same_particles("vel", vel, "mass", mass)
     r² = isnothing(r0) ? colnorm2(pos) : colnorm2(pos, r0)

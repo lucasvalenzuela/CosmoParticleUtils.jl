@@ -93,6 +93,12 @@ function virial_overdensity(c::FlatLCDM, z::Real)
     return 18π^2 + 82x - 39x^2
 end
 
+virial_overdensity(c::AbstractCosmology, ::Real) = throw(
+    ArgumentError(
+        "the virial overdensity (\"vir\") is only available for a flat universe with a cosmological constant, got a $(nameof(typeof(c)))",
+    ),
+)
+
 """
     overdensity_threshold(snapshot::AbstractSnapshot, definition::AbstractString; units=:physical, unitful=false)
     overdensity_threshold(c::Cosmology.AbstractCosmology, z::Real, definition::AbstractString; units=:physical, unitful=false)
@@ -124,8 +130,8 @@ overdensity_threshold(c::AbstractCosmology, z::Real, definition::AbstractString;
 """
     spherical_overdensity(halo::AbstractHalo, definition::AbstractString; r0=nothing, posprop=:pos, massprop=:mass)
     spherical_overdensity(p::AbstractParticles, ρ::Number; r0=nothing, posprop=:pos, massprop=:mass)
-    spherical_overdensity(pos::AbstractMatrix{<:Number}, mass::AbstractVector{<:Number}, ρ::Number; r0=nothing)
-    spherical_overdensity(r²::AbstractVector{<:Number}, mass::AbstractVector{<:Number}, ρ::Number)
+    spherical_overdensity(pos::AbstractMatrix{<:Number}, mass, ρ::Number; r0=nothing)
+    spherical_overdensity(r²::AbstractVector{<:Number}, mass, ρ::Number)
 
 Returns the radius `r` and the mass `m` of the sphere with the mean density `ρ` as a `NamedTuple` `(; r, m)`.
 
@@ -190,9 +196,12 @@ function spherical_overdensity(r²::AbstractVector{<:Number}, mass::AbstractVect
     return (; r=cbrt(m / sphere) * unit_r, m=m * unit_m)
 end
 
+spherical_overdensity(r²::AbstractVector{<:Number}, mass::Number, ρ::Number) =
+    spherical_overdensity(r², Fill(mass, axes(r²)), ρ)
+
 function spherical_overdensity(
     pos::AbstractMatrix{<:Number},
-    mass::AbstractVector{<:Number},
+    mass::Union{Number,AbstractVector{<:Number}},
     ρ::Number;
     r0::Union{AbstractVector{<:Number},Nothing}=nothing,
 )

@@ -25,6 +25,13 @@ _check_same_particles(_, _, _, ::Union{Number,Nothing}) = nothing
 
 _check_no_nan(r²) = any(isnan, r²) && throw(ArgumentError("the squared radii must not contain NaN"))
 
+function _check_radius(name, r)
+    # the comparison is false for NaN
+    r >= zero(r) || throw(ArgumentError("$name must not be negative or NaN, got $r"))
+    return nothing
+end
+_check_radius(_, ::Nothing) = nothing
+
 _check_total_mass(total) =
     total > zero(total) && isfinite(total) ||
     throw(ArgumentError("the total mass must be positive and finite, got $total"))

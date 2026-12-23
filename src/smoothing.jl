@@ -59,6 +59,10 @@ function smoothing_lengths(
 )
     # NearestNeighbors indexes the particles from 1
     Base.require_one_based_indexing(pos)
+    k > 0 || throw(ArgumentError("k must be positive, got $k"))
+    n = size(pos, 2)
+    k < n ||
+        throw(ArgumentError("k must be smaller than the number of particles, got k = $k for $n particles"))
     if periodic
         if !isnothing(boxlengths)
             isnothing(boxcorners) || throw(ArgumentError("give either boxlengths or boxcorners, not both"))
@@ -78,9 +82,6 @@ function smoothing_lengths(
         tree = KDTree(pos)
     end
 
-    n = size(pos, 2)
-    k < n ||
-        throw(ArgumentError("k must be smaller than the number of particles, got k = $k for $n particles"))
     return _kth_neighbor_distances(tree, pos, Int(k))
 end
 

@@ -109,6 +109,8 @@ function center_of_mass_iterative_info(
 ) where {T<:Number,R<:Number,S<:Real}
     0 < shrinking_factor < 1 ||
         throw(ArgumentError("shrinking_factor must be between 0 and 1, got $shrinking_factor"))
+    _check_radius("r_start", r_start)
+    _check_radius("limit_radius", limit_radius)
 
     # colnorm2 converts the center to the element type of the positions; float returns float
     # arrays without copying

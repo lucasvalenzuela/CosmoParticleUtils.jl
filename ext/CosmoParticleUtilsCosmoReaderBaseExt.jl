@@ -65,6 +65,11 @@ CosmoParticleUtils.overdensity_threshold(snapshot::AbstractSnapshot, definition:
 function CosmoParticleUtils.spherical_overdensity(halo::AbstractHalo, definition::AbstractString; kwargs...)
     recorded = get_units(halo)
     isnothing(recorded) && throw(ArgumentError("the units of the particles of the halo are not recorded"))
+    recorded.units in (:physical, :comoving) || throw(
+        ArgumentError(
+            "the particles of the halo have to be read with units=:physical or units=:comoving, but were read with units=:$(recorded.units)",
+        ),
+    )
     ρ = overdensity_threshold(get_snapshot(halo), definition; recorded...)
     return spherical_overdensity(halo.all, ρ; kwargs...)
 end

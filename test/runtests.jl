@@ -175,6 +175,8 @@ end
         @test_throws "no particles within rmax" half_mass_radius([4.0, 9.0], [1.0, 1.0]; rmax=1)
         @test_throws "no particles within rmax" half_mass_radius([4.0, 9.0], [1.0, 1.0]; rmax=1, sorted=true)
         @test_throws "no particles within rmax" half_mass_radius([4.0, 9.0], nothing; rmax=1)
+        @test_throws "rmax must not be negative" half_mass_radius([4.0, 9.0], [1.0, 1.0]; rmax=-3)
+        @test_throws "rmax must not be negative" half_mass_radius([4.0, 9.0], nothing; rmax=-3)
         @test_throws "no particles given" half_mass_radius(Float64[], nothing)
         @test_throws "no particles given" half_mass_radius(Float64[], Float64[])
         @test_throws "the total mass must be positive and finite" half_mass_radius([1.0, 4.0], [0.0, 0.0])
@@ -415,6 +417,14 @@ end
             Fill(1.0, 3),
             1,
         )
+        @test_throws "r_start must not be negative" center_of_mass_iterative(pos3, mass3, -1)
+        @test_throws "r_start must not be negative or NaN" center_of_mass_iterative(pos3, mass3, NaN)
+        @test_throws "limit_radius must not be negative" center_of_mass_iterative(
+            pos3,
+            mass3,
+            1;
+            limit_radius=-1,
+        )
         @test_throws "total mass must be positive and finite" center_of_mass_iterative(pos3, zero(mass3), 1)
         @test_throws "total mass must be positive and finite" center_of_mass_iterative(pos3, NaN .* mass3, 1)
         @test_throws "must not contain NaN" center_of_mass_iterative([0.1 NaN; 0.0 0.0], [1.0, 1.0], 1)
@@ -514,6 +524,7 @@ end
         @test center_of_velocity(p3; r0=fill(0.1, 3), velprop=:pos) == center_of_velocity(pos3, mass3)
 
         @test_throws "no particles within rmax = 0.5" center_of_velocity(pos3 .+ 5, pos3, mass3; rmax=0.5)
+        @test_throws "rmax must not be negative" center_of_velocity(pos3, pos3, mass3; rmax=-1)
         @test_throws "must not contain NaN" center_of_velocity([0.1 NaN], [1.0 2.0], nothing; rmax=1)
         @test_throws "total mass must be positive and finite" center_of_velocity(pos3, zero(mass3))
         @test_throws "no particles given" center_of_velocity(zeros(3, 0), Float64[])
@@ -615,6 +626,8 @@ end
         @test smoothing_lengths(Float32.(pos), 2) ≈ smoothing_lengths(pos, 2)
         @test smoothing_lengths(Float32.(pos), 2) isa Vector{Float32}
         @test smoothing_lengths(round.(Int, 10 .* pos), 1) isa Vector{Float64}
+        @test_throws "k must be positive, got 0" smoothing_lengths(pos, 0)
+        @test_throws "k must be positive, got -1" smoothing_lengths(pos, -1)
         @test_throws "k must be smaller than the number of particles" smoothing_lengths(pos, 5)
         @test_throws "offset arrays are not supported" smoothing_lengths(OffsetArray(pos, 0, -2), 2)
 
@@ -759,6 +772,13 @@ end
             [0, 1],
         )
         @test_throws "Δt must be positive" star_formation_rate(t, m, 0)
+        @test_throws "ages and mass_init must have the same particle indices" star_formation_rate(
+            t,
+            m[1:2],
+            1,
+        )
+        @test_throws "either both or none of ages and mass_init" star_formation_rate(t * u"Gyr", m, 1u"Gyr")
+        @test_throws "either both or none of ages and Δt" star_formation_rate(t * u"Gyr", m * u"Msun", 1)
     end
 
     @testset "Densities" begin
@@ -775,7 +795,11 @@ end
         # 18π² in a universe with only matter
         @test virial_overdensity(cosmology(; h=0.7, OmegaM=1.0, OmegaR=0), 0) ≈ 18π^2
         @test virial_overdensity(COSMO, 0) ≈ 101 rtol = 0.01
-        @test_throws MethodError virial_overdensity(cosmology(; h=0.7, OmegaM=0.3, OmegaK=0.1), 0)
+        @test_throws "only available for a flat universe with a cosmological constant, got a OpenLCDM" virial_overdensity(
+            cosmology(; h=0.7, OmegaM=0.3, OmegaK=0.1),
+            0,
+        )
+        @test_throws "got a FlatWCDM" overdensity_threshold(cosmology(; h=0.7, OmegaM=0.3, w0=-0.9), 0, "vir")
 
         @test overdensity_threshold(COSMO, 1, "200c") ≈ 200 * critical_density(COSMO, 1)
         @test overdensity_threshold(COSMO, 1, "500m") ≈ 500 * mean_density(COSMO, 1)
@@ -829,6 +853,13 @@ end
 
         @test_throws "is below 1.0e10 at all radii" spherical_overdensity(pos, m, 1e10)
         @test_throws "include particles at larger radii" spherical_overdensity(pos, m, 1e-10)
+        # equal masses
+        for (x, M, ρ) in ((pos, 2.0, 0.01), (pos * u"kpc", 2.0u"Msun", 0.01u"Msun/kpc^3"))
+            n = size(x, 2)
+            @test spherical_overdensity(x, M, ρ) == spherical_overdensity(x, fill(M, n), ρ)
+            @test spherical_overdensity(colnorm2(x), M, ρ) == spherical_overdensity(x, Fill(M, n), ρ)
+        end
+
         # particles exactly at the center contribute mass, but do not define a sphere by themselves
         @test_throws "is below 1.0 at all radii" spherical_overdensity(
             [0.0, 1.0, 100.0],
@@ -878,7 +909,10 @@ end
         end
         halo = Halo(snapshot, 1)
         CosmoReaderBase.record_units!(halo, :sim, false)
-        @test_throws "units must be :physical or :comoving, got :sim" spherical_overdensity(halo, "200c")
+        @test_throws "have to be read with units=:physical or units=:comoving, but were read with units=:sim" spherical_overdensity(
+            halo,
+            "200c",
+        )
         # a type without masses
         halo = Halo(snapshot, 1)
         halo.dm = Particles(:dm, :pos => pos, :mass => m)

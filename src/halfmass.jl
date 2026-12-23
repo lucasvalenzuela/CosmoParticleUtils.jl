@@ -71,6 +71,7 @@ function half_mass_radius(
 )
     _check_same_particles("r²", r², "mass", mass)
     _check_no_nan(r²)
+    _check_radius("rmax", rmax)
 
     if !isnothing(rmax)
         if sorted
@@ -253,6 +254,7 @@ function half_mass_radius(
 )
     _check_same_particles("r²", r², "mass", mass)
     _check_no_nan(r²)
+    _check_radius("rmax", rmax)
 
     if !isnothing(rmax)
         if sorted
