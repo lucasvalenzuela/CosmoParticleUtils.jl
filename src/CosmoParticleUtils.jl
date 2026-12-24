@@ -7,7 +7,6 @@ using FillArrays
 using FillArrays: AbstractFillVector
 using NearestNeighbors
 using Statistics
-using StatsBase
 using Unitful
 using UnitfulAstro
 

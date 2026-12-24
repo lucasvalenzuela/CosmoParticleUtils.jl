@@ -3,8 +3,8 @@
     center_of_velocity(pos::AbstractMatrix{<:Number}, vel::AbstractMatrix{<:Number}, mass; kwargs...)
     center_of_velocity(particles::AbstractParticles; posprop=:pos, velprop=:vel, massprop=:mass, kwargs...)
 
-Returns the [mass-weighted mean](@extref StatsBase Statistics.mean) velocity vector of the
-particles within radius `rmax` around `r0`, or of all particles if `rmax` is `nothing`.
+Returns the mass-weighted mean velocity vector of the particles within radius `rmax` around `r0`,
+or of all particles if `rmax` is `nothing`.
 
 Only the particles whose velocities deviate least from the
 [`median`](@extref Statistics.median) velocity are included: those for which the absolute

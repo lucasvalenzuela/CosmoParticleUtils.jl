@@ -11,7 +11,6 @@ links = InterLinks(
     "CosmoReaderBase" => "https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/",
     "FastUnitfulOperations" => "https://lucasvalenzuela.github.io/FastUnitfulOperations.jl/stable/",
     "FillArrays" => "https://juliaarrays.github.io/FillArrays.jl/stable/",
-    "StatsBase" => "https://juliastats.org/StatsBase.jl/stable/",
 )
 
 makedocs(;
