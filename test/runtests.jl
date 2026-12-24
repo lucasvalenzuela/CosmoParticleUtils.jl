@@ -44,6 +44,41 @@ function selection_mismatches(cases; rtol=1e-12)
     end
 end
 
+# shrinking sphere method that selects the particles from scratch in every step
+function reference_center_of_mass(
+    pos,
+    mass,
+    r;
+    r0=zeros(size(pos, 1)),
+    shrinking_factor=0.025,
+    limit_fraction=0.01,
+    limit_number=1000,
+    limit_radius=0,
+)
+    within(center, r) = findall(x -> sqrt(sum(abs2, x - center)) ≤ r, eachcol(pos))
+    center, radius, n, iterations = r0, r, 0, 0
+    ind = within(center, r)
+    nlimit = max(1, min(limit_number, limit_fraction * length(ind)))
+    while length(ind) ≥ nlimit && r ≥ limit_radius
+        center = pos[:, ind] * mass[ind] / sum(mass[ind])
+        radius, n = r, length(ind)
+        iterations += 1
+        n == 1 && break
+        r *= 1 - shrinking_factor
+        ind = within(center, r)
+    end
+    return (; center, radius, n, iterations)
+end
+
+# mean velocity of the fraction p of the particles within rmax around r0 that deviate least from the median velocity
+function reference_center_of_velocity(pos, vel, mass; rmax=Inf, r0=zeros(size(pos, 1)), p=0.9)
+    ind = findall(x -> sqrt(sum(abs2, x - r0)) ≤ rmax, eachcol(pos))
+    v, m = vel[:, ind], mass[ind]
+    deviation = [sum(abs2, x - median.(eachrow(v))) for x in eachcol(v)]
+    keep = deviation .≤ quantile(deviation, p)
+    return v[:, keep] * m[keep] / sum(m[keep])
+end
+
 @testset "CosmoParticleUtils.jl" begin
     @testset "Code quality" begin
         Aqua.test_all(CosmoParticleUtils)
@@ -107,8 +142,8 @@ end
         @test half_mass_radius(p3.r2, nothing) ≈ half_mass_radius(p3.r2, ones(length(p3.r2)))
         @test half_mass_radius(p2.r2, nothing) * u"m" ≈ half_mass_radius(p2.r2 * u"m^2", nothing)
         @test half_mass_radius(p3.r2, nothing) * u"m" ≈ half_mass_radius(p3.r2 * u"m^2", nothing)
-        @test half_mass_radius(p2.r2, nothing; rmax=1) < 1
-        @test half_mass_radius(p3.r2, nothing; rmax=1) < 1
+        @test half_mass_radius(p2.r2, nothing; rmax=1) ≈ median(sqrt.(filter(≤(1), p2.r2)))
+        @test half_mass_radius(p3.r2, nothing; rmax=1) ≈ median(sqrt.(filter(≤(1), p3.r2)))
 
         # sorting algorithms
         @test half_mass_radius(p3.r2, nothing; sortalg=QuickSort) ==
@@ -129,8 +164,8 @@ end
         rhalf3 = half_mass_radius(p3.r2, p3.mass)
 
 
-        @test isapprox(rhalf2, half_mass_radius(p2.r2, nothing); atol=0.1)
-        @test isapprox(rhalf3, half_mass_radius(p3.r2, nothing); atol=0.1)
+        @test rhalf2 ≈ reference_half_mass_radius(p2.r2, p2.mass)
+        @test rhalf3 ≈ reference_half_mass_radius(p3.r2, p3.mass)
         @test half_mass_radius(p2.pos, p2.mass) == rhalf2
         @test half_mass_radius(p3.pos, p3.mass) == rhalf3
         @test half_mass_radius(p2.pos, p2.mass; sortalg=MergeSort) == rhalf2
@@ -237,7 +272,9 @@ end
                 x² = rand(srng, n)
                 push!(cases, (x², Float64.(rand(srng, n) .< 0.5)))
                 push!(cases, (x², Float64.(rand(srng, n) .< 0.1)))
-                push!(cases, (x², [i == rand(srng, 1:n) ? 1.0 : 0.0 for i in 1:n]))
+                single = zeros(n)
+                single[rand(srng, 1:n)] = 1.0
+                push!(cases, (x², single))
                 dominant = rand(srng, n)
                 dominant[rand(srng, 1:n)] = 1e6
                 push!(cases, (x², dominant))
@@ -343,6 +380,28 @@ end
         @test isapprox.(center_of_mass_iterative(pos3, mass3, 1; limit_number=4000), c3; rtol=0.1) |> all
         @test isapprox.(center_of_mass_iterative(pos2, mass2, 1; limit_radius=0.2), 0.45; rtol=0.1) |> all
         @test isapprox.(center_of_mass_iterative(pos3, mass3, 1; limit_radius=0.2), 0.4; rtol=0.1) |> all
+
+        # an off-center clump in a background, with masses that depend on the position
+        @testset "Reference, d=$d" for d in (2, 3)
+            rng = Xoshiro(d)
+            pos = hcat(0.3 .* randn(rng, d, 3000) .+ (1:d) ./ 2, 4 .* randn(rng, d, 2000))
+            mass = rand(rng, 5000) .* exp.(pos[1, :] ./ 2)
+            for kwargs in (
+                (;),
+                (; r0=fill(0.5, d)),
+                (; shrinking_factor=0.2),
+                (; limit_fraction=0.3),
+                (; limit_number=20),
+                (; limit_fraction=0, r0=fill(1.0, d)),
+                (; limit_radius=0.7),
+            )
+                info = center_of_mass_iterative_info(pos, mass, 6.0; kwargs...)
+                expected = reference_center_of_mass(pos, mass, 6.0; kwargs...)
+                @test info.center ≈ expected.center
+                @test info.radius ≈ expected.radius
+                @test (info.n, info.iterations) == (expected.n, expected.iterations)
+            end
+        end
 
         @test center_of_mass_iterative(pos2, mass2, 1) == center_of_mass_iterative(p2, 1)
         @test center_of_mass_iterative(pos3, mass3, 1) == center_of_mass_iterative(p3, 1)
@@ -485,11 +544,27 @@ end
             atol=1e-15u"m/s",
         ) |> all
 
-        @test all(center_of_velocity(pos2, pos2, ones(length(mass2)); rmax=0.8, r0=fill(0.1, 2)) .< 0.3)
-        @test all(center_of_velocity(pos3, pos3, ones(length(mass3)); rmax=0.8, r0=fill(0.1, 3)) .< 0.3)
-
-        @test all(center_of_velocity(pos2, pos2, ones(length(mass2)); rmax=0.8, p=0.5) .< 0.3)
-        @test all(center_of_velocity(pos3, pos3, ones(length(mass3)); rmax=0.8, p=0.5) .< 0.3)
+        # velocities and masses that depend on the position
+        @testset "Reference, d=$d" for d in (2, 3)
+            rng = Xoshiro(d)
+            pos = randn(rng, d, 1000)
+            vel = exp.(randn(rng, d, 1000)) .+ pos
+            mass = rand(rng, 1000) .+ (vel[1, :] .> 2)
+            for kwargs in (
+                (;),
+                (; p=0.5),
+                (; p=1.0),
+                (; rmax=1.5),
+                (; rmax=1.5, r0=fill(0.6, d)),
+                (; rmax=1.5, r0=fill(0.6, d), p=0.3),
+            )
+                @test center_of_velocity(pos, vel, mass; kwargs...) ≈
+                      reference_center_of_velocity(pos, vel, mass; kwargs...)
+                @test center_of_velocity(pos, vel, nothing; kwargs...) ≈
+                      reference_center_of_velocity(pos, vel, ones(1000); kwargs...)
+            end
+            @test center_of_velocity(vel, mass; p=0.5) ≈ reference_center_of_velocity(pos, vel, mass; p=0.5)
+        end
 
         @test center_of_velocity(pos2, mass2) == center_of_velocity(p2; velprop=:pos)
         @test center_of_velocity(pos3, mass3) == center_of_velocity(p3; velprop=:pos)
@@ -576,6 +651,15 @@ end
         end
         euclid(a, b) = sqrt(sum(abs2, a - b))
         periodic(a, b) = (d=mod.(a - b, boxlengths); sqrt(sum(abs2, min.(d, boxlengths .- d))))
+        periodic3(a, b) = (d=mod.(a - b, [1.0, 2.0, 3.0]); sqrt(sum(abs2, min.(d, [1.0, 2.0, 3.0] .- d))))
+
+        # more particles than in a leaf of the tree and in a chunk, in a box with different side lengths
+        manypos = rand(Xoshiro(3), 3, 500) .* [1.0, 2.0, 3.0]
+        for k in (1, 32)
+            @test smoothing_lengths(manypos, k) ≈ kth_distance(manypos, k, euclid)
+            @test smoothing_lengths(manypos, k; periodic=true, boxlengths=[1.0, 2.0, 3.0]) ≈
+                  kth_distance(manypos, k, periodic3)
+        end
 
         for k in 1:3
             @test smoothing_lengths(pos, k) ≈ kth_distance(pos, k, euclid)
@@ -769,7 +853,9 @@ end
         @test star_formation_history(t, m, 0.5:0.5:1.5) ≈ [16.0, 4.0]
         @test star_formation_history(t, m, [5, 6]) == [0.0]
         @test star_formation_history(Float64[], Float64[], [0, 1]) == [0.0]
-        @test sum(star_formation_history(t, m, [0, 0.3, 2, 4]) .* [0.3, 1.7, 2]) * 1e9 ≈ sum(m)
+        # the rates times the widths of the bins add up to the mass of all stars
+        edges = [0, 0.3, 2, 4]
+        @test sum(star_formation_history(t, m, edges) .* diff(edges)) * 1e9 ≈ sum(m)
         rates = star_formation_history(t * u"Gyr", m * u"Msun", [0, 1000, 3000] * u"Myr")
         @test rates ≈ [9.0, 11.0] * u"Msun/yr"
         @test unit(eltype(rates)) == u"Msun/yr"
@@ -922,7 +1008,7 @@ end
         p = Particles(:dm, :x => pos, :m => m)
         @test spherical_overdensity(p, ρ; posprop=:x, massprop=:m) == so
 
-        # the same sphere as from the cumulative mass of the sorted particles
+        # the same sphere as from the cumulative mass of the sorted particles, if there is one
         function sorted_sphere(r², m, ρ)
             perm = sortperm(r²)
             enclosed = cumsum(m[perm])
@@ -930,17 +1016,20 @@ end
             return isnothing(k) ? NaN : enclosed[k]
         end
         rng = Xoshiro(1)
+        n_spheres = 0
         for _ in 1:200
             x = [0.0; 100 .* rand(rng, 50) .^ 3; 1e6]
             w = rand(rng, 52)
-            density = 10.0^(3 * rand(rng) - 4)
+            density = 10.0^(9 * rand(rng) - 4)
             expected = sorted_sphere(x, w, density)
             if isnan(expected)
                 @test_throws "at all radii" spherical_overdensity(x, w, density)
             else
                 @test spherical_overdensity(x, w, density).m ≈ expected
+                n_spheres += 1
             end
         end
+        @test 0 < n_spheres < 200 # both cases occur
         # a density close to the threshold over a large range of radii
         x = (1000 .* cbrt.(rand(rng, 20_000))) .^ 2
         x[1:200] .*= 1e-4
@@ -1053,7 +1142,8 @@ end
             x = pos .* (L[1] / 1000)
             A = 1.0001 * density * 4π / 3 * (L[1] / 20)^2
             w = fill(A * L[1] / 10 / n, n)
-            center = periodic ? 0.99 .* L : 0.5 .* L
+            # close to the border, which the particles only cross in a periodic box
+            center = 0.99 .* L
             y = periodic ? mod.(x .+ center, L) : x .+ center
             pc.dm = Particles(:dm, :pos => y[:, 1:2:end], :mass => w[1:2:end])
             pc.gas = Particles(:gas, :pos => y[:, 2:2:end], :mass => w[2:2:end])
@@ -1068,6 +1158,10 @@ end
                 @test res.r ≈ expected.r
                 @test res.m ≈ expected.m
             end
+            # a particle on the opposite side of the box is only close to the center in a periodic box
+            pc.dm = Particles(:dm, :pos => [y[:, 1:2:end];; 0.01 .* L], :mass => [w[1:2:end]; 1000w[1]])
+            with_opposite = spherical_overdensity(pc, "200c"; r0=center)
+            @test periodic ? with_opposite.m > 1.05 * expected.m : with_opposite.m ≈ expected.m
             @test_throws UndefKeywordError spherical_overdensity(pc, "200c")
             periodic && @test_throws "r0 must have 3 elements, got 2" spherical_overdensity(
                 pc,
@@ -1111,7 +1205,7 @@ end
         # v = 10 H r for 200 times the critical density
         @test v ≈ 10 * ustrip(u"km/s/kpc", Cosmology.H(COSMO, 1)) * r
         T = @inferred virial_temperature(m, COSMO, 1, "200c")
-        # μ m_p v² / 2k = 35.8 K (μ / 0.59) (v / km/s)²
+        # μ m_p v² / 2k = 35.73 K (μ / 0.59) (v / km/s)²
         @test T ≈ 35.73 * v^2 rtol = 1e-3
         @test virial_temperature(m, COSMO, 1, "200c"; μ=1.18) ≈ 2T
         @test virial_temperature(m, COSMO, 1, "200c"; mu=1.18) ≈ 2T
