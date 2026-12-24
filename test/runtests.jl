@@ -936,8 +936,10 @@ end
         )
         @test_throws "got a FlatWCDM" overdensity_threshold(cosmology(; h=0.7, OmegaM=0.3, w0=-0.9), 0, "vir")
 
-        @test overdensity_threshold(COSMO, z, "200c") ≈ 200 * critical_density(COSMO, z)
-        @test overdensity_threshold(COSMO, z, "500m") ≈ 500 * mean_density(COSMO, z)
+        for Δ in (200, 500, 2500)
+            @test overdensity_threshold(COSMO, z, "$(Δ)c") ≈ Δ * critical_density(COSMO, z)
+            @test overdensity_threshold(COSMO, z, "$(Δ)m") ≈ Δ * mean_density(COSMO, z)
+        end
         @test overdensity_threshold(COSMO, z, "vir"; units=:comoving, unitful=true) ≈
               virial_overdensity(COSMO, z) * critical_density(COSMO, z) / (1 + z)^3 * u"Msun/kpc^3"
         for definition in ("200", "c", "0c", "200C", "virial", "200c ", "")
@@ -1202,6 +1204,10 @@ end
         m = 1e12
         r = @inferred virial_radius(m, COSMO, 1, "200c")
         @test m / (4π / 3 * r^3) ≈ 200 * critical_density(COSMO, 1)
+        for definition in ("200m", "500c", "500m", "2500c", "2500m", "vir")
+            density = m / (4π / 3 * virial_radius(m, COSMO, 1, definition)^3)
+            @test density ≈ overdensity_threshold(COSMO, 1, definition)
+        end
         v = @inferred virial_velocity(m, COSMO, 1, "200c")
         @test v ≈ sqrt(4.30092e-6 * m / r) rtol = 1e-4
         # v = 10 H r for 200 times the critical density
