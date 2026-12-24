@@ -119,7 +119,7 @@ jobs:
       - name: Run doctests
         shell: julia --project=docs --color=yes {0}
         run: |
-          using Documenter: DocMeta, doctest
+          using Documenter: doctest
           using CosmoParticleUtils
-          DocMeta.setdocmeta!(CosmoParticleUtils, :DocTestSetup, :(using CosmoParticleUtils); recursive=true)
+          include(joinpath(pwd(), "docs", "doctestsetup.jl"))
           doctest(CosmoParticleUtils)
