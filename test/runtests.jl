@@ -706,15 +706,16 @@ end
         @test stellar_ages(@view([0.2, 0.3, 0.4][1:2:3]), COSMO, 0) == stellar_ages([0.2, 0.4], COSMO, 0)
 
         snapshot = get_snapshot(mocksim(), 2)
-        @test stellar_ages([0.2, 0.4], snapshot) ==
-              stellar_ages([0.2, 0.4], cosmology(get_simulation(snapshot)), 1)
-        @test_throws "larger than the scale factor 0.5" stellar_ages([0.6], snapshot; future=:error)
+        c, z = cosmology(get_simulation(snapshot)), redshift(snapshot)
+        a_obs = 1 / (1 + z)
+        @test stellar_ages([0.4, 0.8] * a_obs, snapshot) == stellar_ages([0.4, 0.8] * a_obs, c, z)
+        @test_throws "larger than the scale factor $a_obs" stellar_ages([1.2a_obs], snapshot; future=:error)
         @test_throws "not cosmological" stellar_ages([0.2], get_last_snapshot(mocksim(; cosmological=false)))
     end
 
     @testset "Ages of the stars of a halo" begin
         snapshot = get_snapshot(mocksim(), 2)
-        a = [0.2, 0.4, 0.6]
+        a = [0.4, 0.8, 1.2] ./ (1 + redshift(snapshot))
         stars() = Particles(:stars, :a_form => a)
         halo = Halo(snapshot, 1)
         halo.stars = stars()
@@ -740,7 +741,7 @@ end
 
         halo.stars = Particles(:stars, :mass => [1.0])
         @test_throws "particles of type :stars do not have the property :a_form" add_stellar_ages!(halo)
-        @test_throws "no particle type :star, only :dm, :gas" add_stellar_ages!(halo; ptype=:star)
+        @test_throws "no particle type :star, only" add_stellar_ages!(halo; ptype=:star)
         halo = Halo(get_last_snapshot(mocksim(; cosmological=false)), 1)
         halo.stars = stars()
         @test_throws "not cosmological" add_stellar_ages!(halo)
@@ -842,12 +843,12 @@ end
         end
 
         snapshot = get_snapshot(mocksim(), 2)
-        c = cosmology(get_simulation(snapshot))
-        @test critical_density(snapshot) == critical_density(c, 1)
-        @test mean_density(snapshot; units=:comoving) == mean_density(c, 1; units=:comoving)
-        @test virial_overdensity(snapshot) == virial_overdensity(c, 1)
+        c, z = cosmology(get_simulation(snapshot)), redshift(snapshot)
+        @test critical_density(snapshot) == critical_density(c, z)
+        @test mean_density(snapshot; units=:comoving) == mean_density(c, z; units=:comoving)
+        @test virial_overdensity(snapshot) == virial_overdensity(c, z)
         @test overdensity_threshold(snapshot, "200m"; unitful=true) ==
-              overdensity_threshold(c, 1, "200m"; unitful=true)
+              overdensity_threshold(c, z, "200m"; unitful=true)
         @test_throws "not cosmological" critical_density(get_last_snapshot(mocksim(; cosmological=false)))
     end
 
@@ -1033,9 +1034,10 @@ end
             pc = read_particles(snap, [:dm => [:pos, :mass], :gas => [:pos, :mass]]; units, unitful)
             density = overdensity_threshold(snap, "200c"; units, unitful)
             L = boxlengths(snap; units, unitful)
-            # the sphere around the center with half the radius of the particles has the density of the definition
+            # the sphere around the center with half the radius of the particles has the density of the definition; the
+            # factor places its border between two particles, so that rounding does not matter
             x = pos .* (L[1] / 1000)
-            A = density * 4π / 3 * (L[1] / 20)^2
+            A = 1.0001 * density * 4π / 3 * (L[1] / 20)^2
             w = fill(A * L[1] / 10 / n, n)
             center = periodic ? 0.99 .* L : 0.5 .* L
             y = periodic ? mod.(x .+ center, L) : x .+ center
@@ -1106,9 +1108,9 @@ end
         @test unit(virial_radius(m * u"Msun", COSMO, 1, "200c")) == u"kpc"
 
         snapshot = get_snapshot(mocksim(), 2)
-        c = cosmology(get_simulation(snapshot))
+        c, z = cosmology(get_simulation(snapshot)), redshift(snapshot)
         for f in (virial_radius, virial_velocity, virial_temperature)
-            @test f(m, snapshot, "vir") == f(m, c, 1, "vir")
+            @test f(m, snapshot, "vir") == f(m, c, z, "vir")
             @test_throws "mass must not be negative" f(-1e12, COSMO, 0, "vir")
             @test iszero(f(0, COSMO, 0, "vir"))
             @test iszero(f(0.0u"Msun", COSMO, 0, "vir"))

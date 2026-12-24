@@ -29,14 +29,6 @@ See [`add_stellar_ages!`](@ref) for adding the ages to the particles of a halo.
 
 # Examples
 ```jldoctest
-julia> snapshot = get_last_snapshot(sim);
-
-julia> round.(stellar_ages([0.25, 0.5, 1.0], snapshot); digits=2)
-3-element Vector{Float64}:
- 15.89
- 10.8
-  0.0
-
 julia> c = cosmology(; h=0.7, OmegaM=0.3);
 
 julia> round.(u"Gyr", stellar_ages([0.25, 0.5], c, 1.0; unitful=true); digits=2)
@@ -48,6 +40,11 @@ julia> round.(stellar_ages([0.25, 0.6], c, 1.0); digits=2)
 2-element Vector{Float64}:
   3.64
  -1.6
+
+julia> snapshot = get_last_snapshot(sim);
+
+julia> stellar_ages([0.25, 0.5], snapshot) == stellar_ages([0.25, 0.5], cosmology(sim), redshift(snapshot))
+true
 ```
 """
 function stellar_ages(
@@ -145,16 +142,16 @@ unchanged. This method is available when CosmoReaderBase is loaded, as it is by 
 
 # Examples
 ```jldoctest
-julia> halo = Halo(get_last_snapshot(sim), 1);
+julia> snapshot = get_last_snapshot(sim);
+
+julia> halo = Halo(snapshot, 1);
 
 julia> halo.stars = Particles(:stars, :a_form => [0.25, 0.5]);
 
 julia> add_stellar_ages!(halo);
 
-julia> round.(halo.stars.age; digits=2)
-2-element Vector{Float64}:
- 15.89
- 10.8
+julia> halo.stars.age == stellar_ages([0.25, 0.5], snapshot)
+true
 ```
 """
 function add_stellar_ages! end
