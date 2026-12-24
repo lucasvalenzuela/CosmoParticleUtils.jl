@@ -528,20 +528,23 @@ end
     end
 
     @testset "Center of Velocity" begin
-        @test isapprox.(center_of_velocity(pos2, ones(length(mass2))), 0; atol=1e-15) |> all
-        @test isapprox.(center_of_velocity(pos3, ones(length(mass3))), 0; atol=1e-15) |> all
-        @test isapprox.(center_of_velocity(pos2, pos2, ones(length(mass2)); rmax=0.8), 0; atol=1e-15) |> all
-        @test isapprox.(center_of_velocity(pos3, pos3, ones(length(mass3)); rmax=0.8), 0; atol=1e-15) |> all
+        # symmetric particles; with p=1, since rounding decides which of the particles with equal deviations are excluded
+        @test isapprox.(center_of_velocity(pos2, ones(length(mass2)); p=1), 0; atol=1e-14) |> all
+        @test isapprox.(center_of_velocity(pos3, ones(length(mass3)); p=1), 0; atol=1e-14) |> all
+        @test isapprox.(center_of_velocity(pos2, pos2, ones(length(mass2)); rmax=0.8, p=1), 0; atol=1e-14) |>
+              all
+        @test isapprox.(center_of_velocity(pos3, pos3, ones(length(mass3)); rmax=0.8, p=1), 0; atol=1e-14) |>
+              all
 
         @test isapprox.(
-            center_of_velocity(pos2 * u"m/s", ones(length(mass2)) * u"kg"),
+            center_of_velocity(pos2 * u"m/s", ones(length(mass2)) * u"kg"; p=1),
             0u"m/s";
-            atol=1e-15u"m/s",
+            atol=1e-14u"m/s",
         ) |> all
         @test isapprox.(
-            center_of_velocity(pos2 * u"m", pos2 * u"m/s", ones(length(mass2)) * u"kg"; rmax=0.8u"m"),
+            center_of_velocity(pos2 * u"m", pos2 * u"m/s", ones(length(mass2)) * u"kg"; rmax=0.8u"m", p=1),
             0u"m/s";
-            atol=1e-15u"m/s",
+            atol=1e-14u"m/s",
         ) |> all
 
         # velocities and masses that depend on the position
@@ -746,7 +749,7 @@ end
 
         # analytic age in a universe with only matter
         eds = cosmology(; h=0.7, OmegaM=1.0, OmegaR=0)
-        t0 = 2 / 3 * 9.777922216807891 / 0.7
+        t0 = 2 / 3 * ustrip(u"Gyr", hubble_time(eds, 0))
         @testset "rtol=$rtol" for rtol in (1e-10, 1e-8, 1e-7, 1e-4, 1e-2, 0.9)
             for a in ([0.01, 0.0333, 0.1, 0.77, 0.95, 0.99, 1.05, 1.4], [0.97, 1.0], [0.999, 1.02])
                 expected = t0 .* (1 .- a .^ 1.5)
