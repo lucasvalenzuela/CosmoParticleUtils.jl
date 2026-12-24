@@ -9,7 +9,7 @@ function _mean_density(c::AbstractCosmology, z::Real)
 end
 
 function _overdensity_threshold(c::AbstractCosmology, z::Real, definition::AbstractString)
-    definition == "vir" && return virial_overdensity(c, z) * _critical_density(c, z)
+    definition == "vir" && return _virial_overdensity(c, z) * _critical_density(c, z)
     m = match(r"^([1-9]\d*)([cm])$", definition)
     isnothing(m) && throw(
         ArgumentError("the definition must be \"vir\" or like \"200c\" or \"200m\", got $(repr(definition))"),
@@ -18,11 +18,11 @@ function _overdensity_threshold(c::AbstractCosmology, z::Real, definition::Abstr
     return Δ * (m[2] == "c" ? _critical_density(c, z) : _mean_density(c, z))
 end
 
-# Converts the physical density `ρ` in M⊙/kpc³ at redshift `z`.
+# Converts the physical density `ρ` in M⊙/kpc³ at redshift `z`, and returns it in the floating-point type of `z`.
 function _convert_density(ρ::Real, z::Real; units::Symbol=:physical, unitful::Bool=false)
     units in (:physical, :comoving) ||
         throw(ArgumentError("units must be :physical or :comoving, got :$units"))
-    val = units === :comoving ? ρ / (1 + z)^3 : ρ
+    val = _with_precision_of(typeof(z), units === :comoving ? ρ / (1 + z)^3 : ρ)
     return unitful ? val * u"Msun/kpc^3" : val
 end
 
@@ -37,6 +37,8 @@ at the redshift of the [snapshot](@extref CosmoReaderBase.AbstractSnapshot), or 
 # Keyword arguments
 - `units::Symbol=:physical`: `:physical`, or `:comoving` for the mass per comoving volume
 - `unitful::Bool=false`: whether the density is returned with units
+
+The density has the floating-point type of `z`.
 
 # Examples
 ```jldoctest
@@ -64,6 +66,8 @@ at the redshift of the [snapshot](@extref CosmoReaderBase.AbstractSnapshot), or 
 - `units::Symbol=:physical`: `:physical`, or `:comoving` for the mass per comoving volume
 - `unitful::Bool=false`: whether the density is returned with units
 
+The density has the floating-point type of `z`.
+
 # Examples
 ```jldoctest
 julia> c = cosmology(; h=0.7, OmegaM=0.3);
@@ -87,7 +91,7 @@ the fit ``18π² + 82x - 39x²`` for ``x = Ω_m(z) - 1`` by
 universe with a cosmological constant, i.e., a [`FlatLCDM`](@extref Cosmology.FlatLCDM). Subfind
 ([Springel et al. 2001](https://scixplorer.org/abs/2001MNRAS.328..726S/abstract),
 [Dolag et al. 2009](https://scixplorer.org/abs/2009MNRAS.399..497D/abstract)) uses it for the top-hat masses and radii of
-halos.
+halos. The result has the floating-point type of `z`.
 
 # Examples
 ```jldoctest
@@ -97,12 +101,14 @@ julia> round(virial_overdensity(c, 0); digits=1)
 101.1
 ```
 """
-function virial_overdensity(c::FlatLCDM, z::Real)
+virial_overdensity(c::AbstractCosmology, z::Real) = _with_precision_of(typeof(z), _virial_overdensity(c, z))
+
+function _virial_overdensity(c::FlatLCDM, z::Real)
     x = _mean_density(c, z) / _critical_density(c, z) - 1
     return 18π^2 + 82x - 39x^2
 end
 
-virial_overdensity(c::AbstractCosmology, ::Real) = throw(
+_virial_overdensity(c::AbstractCosmology, ::Real) = throw(
     ArgumentError(
         "the virial overdensity (\"vir\") is only available for a flat universe with a cosmological constant, got a $(nameof(typeof(c)))",
     ),
@@ -120,6 +126,8 @@ Returns the mean density in M⊙/kpc³ within the radius of a halo for the spher
 # Keyword arguments
 - `units::Symbol=:physical`: `:physical`, or `:comoving` for the mass per comoving volume
 - `unitful::Bool=false`: whether the density is returned with units
+
+The density has the floating-point type of `z`.
 
 # Examples
 ```jldoctest
@@ -152,7 +160,8 @@ For a [halo](@extref CosmoReaderBase.AbstractHalo) or
 as the `definition` of an [`overdensity_threshold`](@ref), e.g., `"200c"`, at the snapshot. Otherwise, `ρ` has to be in
 the units of the particles, e.g., in M⊙/kpc³ for positions in kpc and masses in M⊙. All particle types that a halo or
 collection holds contribute to the mass. The masses are a vector, or a number for equal masses. If there are several
-such spheres, the largest one is returned.
+such spheres, the largest one is returned. `r` has the floating-point type of the positions or `r²`, and `m` that of the
+masses.
 
 The particles have to
 - include all types of particles, since the density is that of the total matter,
@@ -211,7 +220,8 @@ function spherical_overdensity(r²::AbstractVector{<:Number}, mass::AbstractVect
     )
     m = _mass_of_largest_sphere!(x, w, n, sphere)
     isnan(m) && throw(ArgumentError("the mean density around the center is below $ρ at all radii"))
-    return (; r=cbrt(m / sphere) * unit_r, m=m * unit_m)
+    r = _with_precision_of(eltype(r²), cbrt(m / sphere)) * unit_r
+    return (; r, m=_with_precision_of(eltype(mass), m) * unit_m)
 end
 
 # Mass of the largest sphere with at least the mean density among the first n particles, which have the squared radii `x`
@@ -296,16 +306,16 @@ _check_three_dimensions(pos) =
     size(pos, 1) == 3 ||
     throw(DimensionMismatch("the positions must have three dimensions, got $(size(pos, 1))"))
 
-# Squared distances of the particles to the closest periodic image of `r0` in a box with the given lengths.
-function _periodic_distances2(pos, r0, lengths)
+# Squared distances of the particles to the closest periodic image of `r0` in a box with the given lengths, in the
+# floating-point type of the positions.
+function _periodic_distances2(pos::AbstractMatrix{T}, r0, lengths) where {T<:Number}
     _check_three_dimensions(pos)
     length(r0) == 3 || throw(DimensionMismatch("r0 must have 3 elements, got $(length(r0))"))
     x0, y0, z0 = r0
     Lx, Ly, Lz = lengths
     closest(Δ, L) = Δ - L * round(Δ / L)
     return map(axes(pos, 2)) do i
-        abs2(closest(pos[1, i] - x0, Lx)) +
-        abs2(closest(pos[2, i] - y0, Ly)) +
-        abs2(closest(pos[3, i] - z0, Lz))
+        x, y, z = closest(pos[1, i] - x0, Lx), closest(pos[2, i] - y0, Ly), closest(pos[3, i] - z0, Lz)
+        _with_precision_of(T, abs2(x) + abs2(y) + abs2(z))
     end
 end

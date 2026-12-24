@@ -105,12 +105,22 @@ function _center_of_velocity(vel_mask, mass, mask, p)
     return _mean_velocity(vel_mask, mass, mask, mask2)
 end
 
-function _mean_velocity(vel_mask::AbstractMatrix, mass::AbstractVector, mask, mask2)
-    w = weights(CosmoParticles.ustrip_lazy(@view mass[mask][mask2]))
-    _check_total_mass(sum(w))
-    return vec(mean(@view(vel_mask[:, mask2]), w; dims=2))
-end
-function _mean_velocity(vel_mask::AbstractMatrix, mass::Union{Number,Nothing,AbstractFillVector}, _, mask2)
+# Weighted mean of the velocities selected by `mask2`, summed in at least Float64 precision. The masses are those of the
+# velocities for the indices `mask`.
+function _mean_velocity(vel_mask::AbstractMatrix{T}, mass, mask, mask2) where {T<:Number}
     _check_equal_mass(mass)
-    @views vec(mean(vel_mask[:, mask2]; dims=2))
+    w = _sphere_weights(mass, mask)
+    total = zeros(typeof(oneunit(float(T)) * 1.0), size(vel_mask, 1))
+    wsum = 0.0
+    for j in eachindex(mask2)
+        mask2[j] || continue
+        wj = _weight(w, j)
+        for d in eachindex(total)
+            total[d] += wj * vel_mask[d, j]
+        end
+        wsum += wj
+    end
+    _check_total_mass(wsum)
+    total ./= wsum
+    return map(x -> _with_precision_of(T, x), total)
 end

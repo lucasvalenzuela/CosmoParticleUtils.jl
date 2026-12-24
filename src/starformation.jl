@@ -8,7 +8,7 @@ stars with `t` in the bin, divided by the width of the bin.
 `t` are either the ages of the stars (see [`stellar_ages`](@ref)) or the times at which they formed, and `mass_init`
 their initial masses. Times are in Gyr and masses in M⊙, unless both have units. The `edges` have to be in strictly
 increasing order. A bin includes its lower edge, but not its upper edge, except for the last bin, which includes both.
-Stars outside the edges are left out.
+Stars outside the edges are left out. The rates have the floating-point type of the masses.
 
 For [`AbstractParticles`](@extref CosmoParticles.AbstractParticles), e.g., the stars of a halo after
 [`add_stellar_ages!`](@ref), these are the properties `ageprop` and `massprop`.
@@ -51,7 +51,8 @@ function star_formation_history(
         masses[min(searchsortedlast(bins, x), length(masses))] += ustrip(mass_init[i])
     end
     widths = diff(collect(edges))
-    return _formation_rate.(masses .* oneunit(eltype(mass_init)), widths)
+    M = eltype(mass_init)
+    return map((m, Δt) -> _with_precision_of(M, _formation_rate(m * oneunit(M), Δt)), masses, widths)
 end
 
 star_formation_history(
@@ -75,7 +76,8 @@ Returns the star formation rate in M⊙/yr averaged over the last `Δt`: the ini
 0 and `Δt`, divided by `Δt`.
 
 Stars with negative ages, which form after the snapshot, are left out. The ages (see [`stellar_ages`](@ref)) and `Δt`
-are in Gyr and the initial masses `mass_init` in M⊙, unless all have units.
+are in Gyr and the initial masses `mass_init` in M⊙, unless all have units. The rate has the floating-point type of the
+masses.
 
 For [`AbstractParticles`](@extref CosmoParticles.AbstractParticles), e.g., the stars of a halo after
 [`add_stellar_ages!`](@ref), these are the properties `ageprop` and `massprop`.

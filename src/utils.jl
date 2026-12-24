@@ -8,6 +8,11 @@ function _check_same_unitful(name1, x1, name2, x2)
     return nothing
 end
 
+# `x` in the floating-point type that belongs to numbers of type `T`, with the unit of `x`. Results are computed in at least
+# `Float64` precision and then converted to the type of the input with this function.
+_with_precision_of(::Type{T}, x::Real) where {T<:Number} = convert(float(typeof(one(T))), x)
+_with_precision_of(::Type{T}, x::Number) where {T<:Number} = _with_precision_of(T, ustrip(x)) * unit(x)
+
 # Particles are the columns of matrices and the elements of vectors. A single value for all particles or `nothing` fits
 # any particles.
 _particle_axis(x::AbstractMatrix) = axes(x, 2)

@@ -10,9 +10,9 @@ function _solar_masses(m::Number)
     return m isa Real ? m : ustrip(u"Msun", m)
 end
 
-# `val` with the unit `u` if the mass `m` has units
-_with_unit_like(::Real, val, u) = val
-_with_unit_like(::Number, val, u) = val * u
+# `val` in the floating-point type of the mass `m`, and with the unit `u` if the mass has units
+_like_mass(m::Real, val, u) = _with_precision_of(typeof(m), val)
+_like_mass(m::Number, val, u) = _with_precision_of(typeof(m), val) * u
 
 # Radius of a sphere with the mass m and the mean density ρ, and the circular velocity at this radius, which is
 # sqrt(G m / r) with m = 4π/3 ρ r³ inserted, so that it is also valid for a mass of 0.
@@ -29,8 +29,9 @@ _virial_velocity(m::Real, c, z, definition) = _sphere_velocity(m, _overdensity_t
 Returns the physical radius in kpc of a halo with the mass `m` for a spherical overdensity `definition`, e.g., `"200c"`
 or `"vir"` (see [`overdensity_threshold`](@ref)).
 
-The mass is in M⊙, unless it has units, in which case the radius has units too. Group catalogs contain
-masses of 0 or `NaN` for some halos, for which the radius is 0 or `NaN`, respectively.
+The mass is in M⊙, unless it has units, in which case the radius has units too. The radius has the
+floating-point type of the mass. Group catalogs contain masses of 0 or `NaN` for some halos, for which the
+radius is 0 or `NaN`, respectively.
 
 # Examples
 ```jldoctest
@@ -44,7 +45,7 @@ julia> round(u"kpc", virial_radius(1e12u"Msun", c, 0, "200c"); digits=1)
 ```
 """
 virial_radius(m::Number, c::AbstractCosmology, z::Real, definition::AbstractString) =
-    _with_unit_like(m, _virial_radius(_solar_masses(m), c, z, definition), u"kpc")
+    _like_mass(m, _virial_radius(_solar_masses(m), c, z, definition), u"kpc")
 
 """
     virial_velocity(m::Number, snapshot::AbstractSnapshot, definition::AbstractString)
@@ -53,8 +54,9 @@ virial_radius(m::Number, c::AbstractCosmology, z::Real, definition::AbstractStri
 Returns the circular velocity ``\\sqrt{Gm/r}`` in km/s at the [`virial_radius`](@ref) ``r`` of a halo with the mass `m`
 for a spherical overdensity `definition`, e.g., `"200c"` or `"vir"` (see [`overdensity_threshold`](@ref)).
 
-The mass is in M⊙, unless it has units, in which case the velocity has units too. Group catalogs contain
-masses of 0 or `NaN` for some halos, for which the velocity is 0 or `NaN`, respectively.
+The mass is in M⊙, unless it has units, in which case the velocity has units too. The velocity has the
+floating-point type of the mass. Group catalogs contain masses of 0 or `NaN` for some halos, for which the
+velocity is 0 or `NaN`, respectively.
 
 # Examples
 ```jldoctest
@@ -65,7 +67,7 @@ julia> round(virial_velocity(1e12, c, 0, "200c"); digits=1)
 ```
 """
 virial_velocity(m::Number, c::AbstractCosmology, z::Real, definition::AbstractString) =
-    _with_unit_like(m, _virial_velocity(_solar_masses(m), c, z, definition), u"km/s")
+    _like_mass(m, _virial_velocity(_solar_masses(m), c, z, definition), u"km/s")
 
 """
     virial_temperature(m::Number, snapshot::AbstractSnapshot, definition::AbstractString; mu=0.59)
@@ -76,8 +78,9 @@ Returns the virial temperature ``μ m_p v² / 2k`` in K of a halo with the mass 
 [`overdensity_threshold`](@ref)). This is the definition of
 [Barkana & Loeb (2001)](https://scixplorer.org/abs/2001PhR...349..125B/abstract).
 
-The mass is in M⊙, unless it has units, in which case the temperature has units too. Group catalogs
-contain masses of 0 or `NaN` for some halos, for which the temperature is 0 or `NaN`, respectively.
+The mass is in M⊙, unless it has units, in which case the temperature has units too. The temperature has the
+floating-point type of the mass. Group catalogs contain masses of 0 or `NaN` for some halos, for which the
+temperature is 0 or `NaN`, respectively.
 
 # Keyword arguments
 - `mu::Real=0.59`: mean molecular weight ``μ`` of the gas in units of the proton mass; the default is that of fully
@@ -106,5 +109,5 @@ function virial_temperature(
     weight = something(mu, μ, 0.59)
     weight > 0 || throw(ArgumentError("the mean molecular weight must be positive, got $weight"))
     v = _virial_velocity(_solar_masses(m), c, z, definition)
-    return _with_unit_like(m, weight * _MP_OVER_2K * v^2, u"K")
+    return _like_mass(m, weight * _MP_OVER_2K * v^2, u"K")
 end

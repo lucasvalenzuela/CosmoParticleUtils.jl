@@ -984,6 +984,64 @@ end
         @test center_of_velocity(view(vel, :, :), mass) == center_of_velocity(vel, mass)
     end
 
+    @testset "Floating-point types" begin
+        rng = Xoshiro(4)
+        n = 1_000_000
+        pos = 20 .* randn(rng, Float32, 3, n)
+        vel = 300 .+ 100 .* randn(rng, Float32, 3, n)
+        mass = 1.0f6 .* rand(rng, Float32, n)
+        ages = 10 .* rand(rng, Float32, n)
+        to64(x::AbstractArray) = Float64.(x)
+        to64(x) = x
+        float_types(x::NamedTuple) = typeof.(Tuple(x))
+        float_types(x) = (eltype(x),)
+        # the types follow the particles and not the other arguments, and sums are as accurate as for Float64
+        for (f, args) in (
+            (half_mass_radius, (pos, mass)),
+            ((p, m) -> center_of_mass_iterative(p, m, 50.0; limit_radius=45.0), (pos, mass)),
+            ((p, m) -> center_of_mass_iterative_info(p, m, 50.0; limit_radius=45.0).radius, (pos, mass)),
+            (center_of_velocity, (vel, mass)),
+            (center_of_velocity, (vel, nothing)),
+            ((p, v, m) -> center_of_velocity(p, v, m; rmax=50.0), (pos, vel, mass)),
+            ((t, m) -> star_formation_rate(t, m, 1.0), (ages, mass)),
+            ((t, m) -> star_formation_history(t, m, 0.0:2.0:10.0), (ages, mass)),
+            ((p, m) -> spherical_overdensity(p, m, 1e6), (pos, mass)),
+        )
+            single, double = f(args...), f(to64.(args)...)
+            @test all(==(Float32), float_types(single))
+            @test all(==(Float64), float_types(double))
+            # the centers are close to the origin
+            @test all(isapprox.(Tuple(single), Tuple(double); rtol=2e-6, atol=1e-5))
+        end
+
+        # the cosmology is always Float64 and does not affect the types
+        for f in
+            (critical_density, mean_density, virial_overdensity, (c, z) -> overdensity_threshold(c, z, "vir"))
+            @test f(COSMO, 1.0f0) isa Float32
+            @test f(COSMO, 1.0f0) ≈ f(COSMO, 1.0)
+            @test f(COSMO, 1) === f(COSMO, 1.0)
+        end
+        for f in (virial_radius, virial_velocity, virial_temperature), z in (1, 1.0f0, 1.0)
+            @test f(1.0f12, COSMO, z, "200c") isa Float32
+            @test f(1.0f12u"Msun", COSMO, z, "200c") isa Quantity{Float32}
+            @test f(1.0f12, COSMO, z, "200c") ≈ f(1e12, COSMO, z, "200c")
+            @test f(10^12, COSMO, z, "200c") isa Float64
+        end
+        snapshot = get_snapshot(mocksim(; periodic=true), 2)
+        L = boxlengths(snapshot)
+        # a halo with a size of 5% of the box across its border, whose mean density exceeds the threshold at the center
+        density = overdensity_threshold(snapshot, "200c")
+        x = pos .* Float32(L[1] / 400)
+        w = mass .* Float32(0.02 * density * L[1]^3 / sum(mass))
+        pc = SimulationParticleCollection(snapshot, Particles(:dm, :pos => Float32.(mod.(x, L)), :mass => w))
+        CosmoReaderBase.record_units!(pc, :physical, false)
+        so = spherical_overdensity(pc, "200c"; r0=zeros(3))
+        @test so isa @NamedTuple{r::Float32, m::Float32}
+        expected = spherical_overdensity(to64(x), to64(w), density)
+        @test so.r ≈ expected.r rtol = 1e-5
+        @test so.m ≈ expected.m rtol = 1e-5
+    end
+
     @testset "Spherical overdensity" begin
         # an isothermal sphere: the mass within r is proportional to r, so the mean density is m / (4π/3 n r²)
         n = 10_000

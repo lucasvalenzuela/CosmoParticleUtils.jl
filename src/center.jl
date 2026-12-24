@@ -71,6 +71,8 @@ the iteration, as a named tuple with the fields
   particles, `:limit_radius` if its radius is below the limit, `:single_particle` if the last
   sphere contains a single particle, or `:same_position` if all its particles are at the same position
 
+The center and the radius have the floating-point type of the positions.
+
 The arguments and keyword arguments are the same as for [`center_of_mass_iterative`](@ref).
 
 # Examples
@@ -163,7 +165,7 @@ function center_of_mass_iterative_info(
         # every smaller sphere
         if _have_same_position(sphere_pos, n)
             reason = n == 1 ? :single_particle : :same_position
-            return (; center=r₀, radius=sqrt(r²_last), n=n_last, iterations, reason)
+            return (; center=r₀, radius=_with_precision_of(T, sqrt(r²_last)), n=n_last, iterations, reason)
         end
         r²_max *= shrink^2
 
@@ -182,7 +184,7 @@ function center_of_mass_iterative_info(
     end
 
     reason = n < nlimit ? :limit_number : :limit_radius
-    return (; center=r₀, radius=sqrt(r²_last), n=n_last, iterations, reason)
+    return (; center=r₀, radius=_with_precision_of(T, sqrt(r²_last)), n=n_last, iterations, reason)
 end
 
 function center_of_mass_iterative_info(
