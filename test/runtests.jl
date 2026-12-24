@@ -918,11 +918,13 @@ end
         # 2.7754e11 h² M⊙/Mpc³
         @test critical_density(COSMO, 0) ≈ 277.54 * 0.7^2 rtol = 1e-4
         @test critical_density(COSMO, 0; unitful=true) ≈ critical_density(COSMO, 0) * u"Msun/kpc^3"
-        @test critical_density(COSMO, 2) ≈ critical_density(COSMO, 0) * (0.3 * 27 + 0.7) rtol = 1e-3
-        @test critical_density(COSMO, 2; units=:comoving) ≈ critical_density(COSMO, 2) / 27
         @test mean_density(COSMO, 0) ≈ 0.3 * critical_density(COSMO, 0)
-        @test mean_density(COSMO, 2) ≈ 27 * mean_density(COSMO, 0)
-        @test mean_density(COSMO, 2; units=:comoving) ≈ mean_density(COSMO, 0)
+        z = 2
+        # proportional to H², up to the radiation
+        @test critical_density(COSMO, z) ≈ critical_density(COSMO, 0) * (0.3 * (1 + z)^3 + 0.7) rtol = 1e-3
+        @test critical_density(COSMO, z; units=:comoving) ≈ critical_density(COSMO, z) / (1 + z)^3
+        @test mean_density(COSMO, z) ≈ mean_density(COSMO, 0) * (1 + z)^3
+        @test mean_density(COSMO, z; units=:comoving) ≈ mean_density(COSMO, 0)
         @test_throws "units must be :physical or :comoving, got :sim" critical_density(COSMO, 0; units=:sim)
 
         # 18π² in a universe with only matter
@@ -934,10 +936,10 @@ end
         )
         @test_throws "got a FlatWCDM" overdensity_threshold(cosmology(; h=0.7, OmegaM=0.3, w0=-0.9), 0, "vir")
 
-        @test overdensity_threshold(COSMO, 1, "200c") ≈ 200 * critical_density(COSMO, 1)
-        @test overdensity_threshold(COSMO, 1, "500m") ≈ 500 * mean_density(COSMO, 1)
-        @test overdensity_threshold(COSMO, 1, "vir"; units=:comoving, unitful=true) ≈
-              virial_overdensity(COSMO, 1) * critical_density(COSMO, 1) / 8 * u"Msun/kpc^3"
+        @test overdensity_threshold(COSMO, z, "200c") ≈ 200 * critical_density(COSMO, z)
+        @test overdensity_threshold(COSMO, z, "500m") ≈ 500 * mean_density(COSMO, z)
+        @test overdensity_threshold(COSMO, z, "vir"; units=:comoving, unitful=true) ≈
+              virial_overdensity(COSMO, z) * critical_density(COSMO, z) / (1 + z)^3 * u"Msun/kpc^3"
         for definition in ("200", "c", "0c", "200C", "virial", "200c ", "")
             @test_throws "must be \"vir\" or like \"200c\"" overdensity_threshold(COSMO, 0, definition)
         end
