@@ -663,6 +663,18 @@ end
         # analytic age in a universe with only matter
         eds = cosmology(; h=0.7, OmegaM=1.0, OmegaR=0)
         t0 = 2 / 3 * 9.777922216807891 / 0.7
+        @testset "rtol=$rtol" for rtol in (1e-10, 1e-8, 1e-7, 1e-4, 1e-2, 0.9)
+            for a in ([0.01, 0.0333, 0.1, 0.77, 0.95, 0.99, 1.05, 1.4], [0.97, 1.0], [0.999, 1.02])
+                expected = t0 .* (1 .- a .^ 1.5)
+                @test all(isapprox.(stellar_ages(a, eds, 0; rtol), expected; rtol))
+            end
+        end
+        a = [0.1, 0.3, 0.7]
+        @test stellar_ages(a, COSMO, 0) == stellar_ages(a, COSMO, 0; rtol=1e-7)
+        @test stellar_ages(a, COSMO, 0) != stellar_ages(a, COSMO, 0; rtol=1e-4)
+        for rtol in (0, 1e-11, 1, NaN)
+            @test_throws "rtol must be at least 1e-10 and below 1" stellar_ages(a, COSMO, 0; rtol)
+        end
         @test stellar_ages([0.25, 1.0], eds, 0) ≈ [t0 * (1 - 0.25^1.5), 0] rtol = 1e-7
 
         # stars that formed at the snapshot, including rounding of the stored scale factor
@@ -723,6 +735,8 @@ end
         @test halo.stars.age == stellar_ages(a, snapshot)
         add_stellar_ages!(halo; future=:zero, ageprop=:t)
         @test halo.stars.t == stellar_ages(a, snapshot; future=:zero)
+        add_stellar_ages!(halo; rtol=1e-3, ageprop=:t)
+        @test halo.stars.t == stellar_ages(a, snapshot; rtol=1e-3) != halo.stars.age
         @test_throws "larger than the scale factor" add_stellar_ages!(halo; future=:error)
 
         pc = SimulationParticleCollection(snapshot)

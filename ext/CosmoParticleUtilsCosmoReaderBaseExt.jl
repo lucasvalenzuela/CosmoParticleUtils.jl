@@ -34,6 +34,7 @@ function CosmoParticleUtils.add_stellar_ages!(
     aprop::Symbol=:a_form,
     ageprop::Symbol=:age,
     future::Symbol=:negative,
+    rtol::Real=1e-7,
 )
     snapshot = get_snapshot(pc)
     if !haskey(pc, ptype)
@@ -50,7 +51,7 @@ function CosmoParticleUtils.add_stellar_ages!(
     end
     recorded = get_units(pc)
     unitful = !isnothing(recorded) && recorded.unitful
-    stars[ageprop] = stellar_ages(stars[aprop], snapshot; unitful, future)
+    stars[ageprop] = stellar_ages(stars[aprop], snapshot; unitful, future, rtol)
     return pc
 end
 
